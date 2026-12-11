@@ -7,6 +7,10 @@ signal closed
 
 var _active_tab: String = "tasks"
 var _confirm_reset: bool = false
+var _last_styled_tab: String = ""
+var _tab_containers: Dictionary = {}
+var _tab_sigs: Dictionary = {}
+var _disp_title_lbl: Label = null
 
 @onready var panel: PanelContainer = $Center/Panel
 @onready var title_label: Label = $Center/Panel/VBox/Header/TitleLabel
@@ -29,6 +33,14 @@ func _ready() -> void:
 	almanac_tab.pressed.connect(func(): _switch("almanac"))
 	logs_tab.pressed.connect(func(): _switch("logs"))
 	settings_tab.pressed.connect(func(): _switch("settings"))
+	for tab_id in ["tasks", "almanac", "logs", "settings"]:
+		var box := VBoxContainer.new()
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_theme_constant_override("separation", 10)
+		box.visible = false
+		content_vbox.add_child(box)
+		_tab_containers[tab_id] = box
+
 	FarmManager.state_changed.connect(_on_state_changed)
 	visible = false
 
@@ -48,6 +60,8 @@ func _close() -> void:
 
 func _switch(tab_name: String) -> void:
 	AudioManager.play_sfx("click")
+	if _active_tab == tab_name and _tab_containers.has(tab_name) and (_tab_containers[tab_name] as VBoxContainer).get_child_count() > 0:
+		return
 	_active_tab = tab_name
 	_confirm_reset = false
 	_rebuild()
@@ -58,30 +72,76 @@ func _on_state_changed() -> void:
 		_rebuild()
 
 
-func _rebuild() -> void:
-	UITheme.style_button(tasks_tab, UITheme.COL_GREEN if _active_tab == "tasks" else UITheme.COL_WOOD_MID)
-	UITheme.style_button(almanac_tab, UITheme.COL_GREEN if _active_tab == "almanac" else UITheme.COL_WOOD_MID)
-	UITheme.style_button(logs_tab, UITheme.COL_GREEN if _active_tab == "logs" else UITheme.COL_WOOD_MID)
-	UITheme.style_button(settings_tab, UITheme.COL_GREEN if _active_tab == "settings" else UITheme.COL_WOOD_MID)
+func _compute_tab_sig(tab_id: String) -> String:
+	match tab_id:
+		"tasks":
+			var p: PackedStringArray = []
+			for t in GameData.DAILY_TASKS:
+				p.append("%d:%s" % [int(FarmManager.task_progress.get(t["metric"], 0)), str(bool(FarmManager.task_claimed.get(t["id"], false)))])
+			return "|".join(p)
+		"almanac":
+			var p: PackedStringArray = []
+			for cid in GameData.CROP_ORDER:
+				p.append(str(int(FarmManager.almanac_counts.get(cid, 0))))
+			return "|".join(p)
+		"logs":
+			var head := ""
+			if not FarmManager.logs.is_empty():
+				head = "%s|%s" % [String(FarmManager.logs[0].get("time", "")), String(FarmManager.logs[0].get("msg", ""))]
+			return "%d|%s" % [FarmManager.logs.size(), head]
+		"settings":
+			return "%s|%s|%d|%s|%s|%s" % [
+				FarmManager.display_mode, str(FarmManager.vsync_enabled), int(FarmManager.time_scale),
+				str(AudioManager.sfx_enabled), str(AudioManager.bgm_enabled), str(_confirm_reset)
+			]
+	return ""
 
-	UITheme.clear_children(content_vbox)
+
+func _rebuild() -> void:
+	if _last_styled_tab != _active_tab:
+		_last_styled_tab = _active_tab
+		UITheme.style_button(tasks_tab, UITheme.COL_GREEN if _active_tab == "tasks" else UITheme.COL_WOOD_MID)
+		UITheme.style_button(almanac_tab, UITheme.COL_GREEN if _active_tab == "almanac" else UITheme.COL_WOOD_MID)
+		UITheme.style_button(logs_tab, UITheme.COL_GREEN if _active_tab == "logs" else UITheme.COL_WOOD_MID)
+		UITheme.style_button(settings_tab, UITheme.COL_GREEN if _active_tab == "settings" else UITheme.COL_WOOD_MID)
+
+	for k in _tab_containers:
+		(_tab_containers[k] as VBoxContainer).visible = (k == _active_tab)
 
 	match _active_tab:
 		"tasks":
 			title_label.text = "每日农场任务"
-			_build_tasks()
 		"almanac":
 			title_label.text = "作物收集图鉴"
-			_build_almanac()
 		"logs":
 			title_label.text = "农场消息动态"
-			_build_logs()
 		"settings":
 			title_label.text = "设置与操作说明"
-			_build_settings()
+
+	var sig := _compute_tab_sig(_active_tab)
+	var container := _tab_containers[_active_tab] as VBoxContainer
+	if sig == String(_tab_sigs.get(_active_tab, "")) and container.get_child_count() > 0:
+		if _active_tab == "settings" and _disp_title_lbl != null:
+			var win_sz: Vector2i = DisplayServer.window_get_size()
+			_disp_title_lbl.text = "画面分辨率与帧率（当前窗口：%dx%d · 实时 %d FPS）：" % [win_sz.x, win_sz.y, int(Engine.get_frames_per_second())]
+		return
+
+	_tab_sigs[_active_tab] = sig
+	UITheme.clear_children(container)
+
+	match _active_tab:
+		"tasks":
+			_build_tasks(container)
+		"almanac":
+			_build_almanac(container)
+		"logs":
+			_build_logs(container)
+		"settings":
+			_disp_title_lbl = null
+			_build_settings(container)
 
 
-func _build_tasks() -> void:
+func _build_tasks(tab_box: VBoxContainer) -> void:
 	for t in GameData.DAILY_TASKS:
 		var tid: String = t["id"]
 		var prog: int = int(FarmManager.task_progress.get(t["metric"], 0))
@@ -118,22 +178,22 @@ func _build_tasks() -> void:
 			btn.disabled = true
 			UITheme.style_button(btn, UITheme.COL_WOOD_MID)
 		h.add_child(btn)
-		content_vbox.add_child(card)
+		tab_box.add_child(card)
 
 
-func _build_almanac() -> void:
+func _build_almanac(target: VBoxContainer) -> void:
 	var unlocked_species := 0
 	for cid in GameData.CROP_ORDER:
 		if int(FarmManager.almanac_counts.get(cid, 0)) > 0:
 			unlocked_species += 1
-	content_vbox.add_child(UITheme.make_label("已点亮图鉴：%d / %d 种作物" % [unlocked_species, GameData.CROP_ORDER.size()], 16, UITheme.COL_WOOD_DARK))
+	target.add_child(UITheme.make_label("已点亮图鉴：%d / %d 种作物" % [unlocked_species, GameData.CROP_ORDER.size()], 16, UITheme.COL_WOOD_DARK))
 
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
-	content_vbox.add_child(grid)
+	target.add_child(grid)
 
 	for cid in GameData.CROP_ORDER:
 		var crop: Dictionary = GameData.get_crop(cid)
@@ -166,9 +226,9 @@ func _build_almanac() -> void:
 		grid.add_child(card)
 
 
-func _build_logs() -> void:
+func _build_logs(target: VBoxContainer) -> void:
 	if FarmManager.logs.is_empty():
-		content_vbox.add_child(UITheme.make_label("暂无农场动态。", 14, UITheme.COL_TEXT_MUTED))
+		target.add_child(UITheme.make_label("暂无农场动态。", 14, UITheme.COL_TEXT_MUTED))
 		return
 	for entry in FarmManager.logs:
 		var card := UITheme.make_card()
@@ -176,10 +236,10 @@ func _build_logs() -> void:
 		var lbl := UITheme.make_label(txt, 14, UITheme.COL_TEXT_DARK)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.add_child(lbl)
-		content_vbox.add_child(card)
+		target.add_child(card)
 
 
-func _build_settings() -> void:
+func _build_settings(target: VBoxContainer) -> void:
 	var guide_card := UITheme.make_card()
 	var gv := VBoxContainer.new()
 	guide_card.add_child(gv)
@@ -193,7 +253,7 @@ func _build_settings() -> void:
 	)
 	guide_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	gv.add_child(guide_lbl)
-	content_vbox.add_child(guide_card)
+	target.add_child(guide_card)
 
 	var audio_speed_card := UITheme.make_card()
 	var ah := HBoxContainer.new()
@@ -231,7 +291,7 @@ func _build_settings() -> void:
 			_rebuild()
 		)
 		ah.add_child(sb_btn)
-	content_vbox.add_child(audio_speed_card)
+	target.add_child(audio_speed_card)
 
 	var disp_card := UITheme.make_card()
 	var dv := VBoxContainer.new()
@@ -239,20 +299,21 @@ func _build_settings() -> void:
 	disp_card.add_child(dv)
 
 	var win_sz: Vector2i = DisplayServer.window_get_size()
-	var disp_title := UITheme.make_label(
+	_disp_title_lbl = UITheme.make_label(
 		"画面分辨率与帧率（当前窗口：%dx%d · 实时 %d FPS）：" % [win_sz.x, win_sz.y, int(Engine.get_frames_per_second())],
 		15, UITheme.COL_WOOD_DARK
 	)
-	dv.add_child(disp_title)
+	dv.add_child(_disp_title_lbl)
 
 	var res_row := HBoxContainer.new()
 	res_row.add_theme_constant_override("separation", 8)
 	dv.add_child(res_row)
 	var mode_labels := {
+		"800x450": "800×450 (默认)",
 		"1280x720": "1280×720",
-		"1600x900": "1600×900 (推荐)",
-		"1920x1080": "1920×1080 (高清)",
-		"fullscreen": "全屏显示",
+		"1600x900": "1600×900",
+		"1920x1080": "1920×1080",
+		"fullscreen": "全屏",
 	}
 	for mode_id in FarmManager.DISPLAY_MODES:
 		var mb := Button.new()
@@ -277,7 +338,7 @@ func _build_settings() -> void:
 		_rebuild()
 	)
 	vs_row.add_child(vs_btn)
-	content_vbox.add_child(disp_card)
+	target.add_child(disp_card)
 
 	var save_card := UITheme.make_card()
 	var sv := HBoxContainer.new()
@@ -306,4 +367,4 @@ func _build_settings() -> void:
 			_close()
 	)
 	sv.add_child(reset_btn)
-	content_vbox.add_child(save_card)
+	target.add_child(save_card)

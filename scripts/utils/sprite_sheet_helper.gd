@@ -15,8 +15,11 @@ const VFX_SPECS: Dictionary = {
 	"levelup": {"path": "res://assets/sprites/vfx/vfx_levelup_sheet.png", "frames": 10, "size": Vector2i(160, 160), "fps": 14.0},
 }
 
+const VFX_POOL_MAX: int = 20
+
 static var _frames_cache: Dictionary = {}
 static var _texture_cache: Dictionary = {}
+static var _vfx_pools: Dictionary = {}
 
 
 static func load_sheet_texture(path: String) -> Texture2D:
@@ -69,6 +72,14 @@ static func add_animation(frames: SpriteFrames, anim_name: String, sheet_path: S
 		frames.add_frame(anim_name, atlas)
 
 
+static func _on_vfx_finished(anim: AnimatedSprite2D) -> void:
+	if not is_instance_valid(anim):
+		return
+	anim.stop()
+	anim.visible = false
+	anim.process_mode = Node.PROCESS_MODE_DISABLED
+
+
 static func spawn_oneshot_vfx(parent: Node2D, vfx_name: String, pos: Vector2,
 		scale_vec: Vector2 = Vector2.ONE, z: int = 35) -> void:
 	var spec: Dictionary = VFX_SPECS.get(vfx_name, {})
@@ -84,11 +95,43 @@ static func spawn_oneshot_vfx(parent: Node2D, vfx_name: String, pos: Vector2,
 		"default"
 	)
 
-	var anim := AnimatedSprite2D.new()
+	var pid: int = parent.get_instance_id()
+	if not _vfx_pools.has(pid):
+		_vfx_pools[pid] = {"nodes": [], "cursor": 0}
+		parent.tree_exiting.connect(func() -> void: _vfx_pools.erase(pid), CONNECT_ONE_SHOT)
+
+	var pool_entry: Dictionary = _vfx_pools[pid]
+	var nodes: Array = pool_entry["nodes"]
+	var anim: AnimatedSprite2D = null
+	for i in range(nodes.size()):
+		var cand: Variant = nodes[i]
+		if is_instance_valid(cand) and not (cand as AnimatedSprite2D).visible:
+			anim = cand as AnimatedSprite2D
+			break
+
+	if anim == null:
+		if nodes.size() < VFX_POOL_MAX:
+			anim = AnimatedSprite2D.new()
+			anim.visible = false
+			anim.process_mode = Node.PROCESS_MODE_DISABLED
+			anim.animation_finished.connect(func() -> void: _on_vfx_finished(anim))
+			parent.add_child(anim)
+			nodes.append(anim)
+		else:
+			var cur: int = int(pool_entry["cursor"]) % nodes.size()
+			pool_entry["cursor"] = (cur + 1) % nodes.size()
+			anim = nodes[cur] as AnimatedSprite2D
+			if not is_instance_valid(anim):
+				anim = AnimatedSprite2D.new()
+				anim.animation_finished.connect(func() -> void: _on_vfx_finished(anim))
+				parent.add_child(anim)
+				nodes[cur] = anim
+
 	anim.sprite_frames = sf
 	anim.position = pos
 	anim.scale = scale_vec
 	anim.z_index = z
-	anim.animation_finished.connect(anim.queue_free)
-	parent.add_child(anim)
+	anim.visible = true
+	anim.process_mode = Node.PROCESS_MODE_INHERIT
+	anim.frame = 0
 	anim.play("default")

@@ -13,7 +13,7 @@ const COL_GOLD := Color("#98671b")
 const COL_BLUE := Color("#3b6680")
 const COL_RED := Color("#a64b3d")
 
-static var _btn_style_cache: Dictionary = {}
+static var _btn_theme_cache: Dictionary = {}
 static var _card_style_cached: StyleBoxFlat
 static var _modal_style_cached: StyleBoxFlat
 static var _modal_theme: Theme
@@ -90,7 +90,7 @@ static func style_button(btn: Button, accent: Color) -> void:
 			background = Color("#f1dfd5")
 			ink = Color("#853e32")
 
-	if not _btn_style_cache.has(background):
+	if not _btn_theme_cache.has(background):
 		var normal := make_tile_style(background)
 		normal.content_margin_left = 12
 		normal.content_margin_right = 12
@@ -102,17 +102,18 @@ static func style_button(btn: Button, accent: Color) -> void:
 		pressed.bg_color = background.darkened(0.13)
 		var disabled := normal.duplicate() as StyleBoxFlat
 		disabled.bg_color = Color("#ede9df")
-		_btn_style_cache[background] = {
-			"normal": normal, "hover": hover, "pressed": pressed, "disabled": disabled,
-		}
-	var styles: Dictionary = _btn_style_cache[background]
-	for state in styles:
-		btn.add_theme_stylebox_override(state, styles[state])
-	btn.add_theme_color_override("font_color", ink)
-	btn.add_theme_color_override("font_hover_color", ink)
-	btn.add_theme_color_override("font_pressed_color", ink)
-	btn.add_theme_color_override("font_disabled_color", Color("#6b6659"))
-	btn.add_theme_font_override("font", get_ui_font())
+		var btn_theme := Theme.new()
+		btn_theme.set_stylebox("normal", "Button", normal)
+		btn_theme.set_stylebox("hover", "Button", hover)
+		btn_theme.set_stylebox("pressed", "Button", pressed)
+		btn_theme.set_stylebox("disabled", "Button", disabled)
+		btn_theme.set_color("font_color", "Button", ink)
+		btn_theme.set_color("font_hover_color", "Button", ink)
+		btn_theme.set_color("font_pressed_color", "Button", ink)
+		btn_theme.set_color("font_disabled_color", "Button", Color("#6b6659"))
+		btn_theme.set_font("font", "Button", get_ui_font())
+		_btn_theme_cache[background] = btn_theme
+	btn.theme = _btn_theme_cache[background] as Theme
 	btn.focus_mode = Control.FOCUS_NONE
 
 

@@ -27,6 +27,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if FarmManager.is_viewing_own_farm():
 					FarmManager.set_tool(GameData.ToolMode.SHOVEL)
 			KEY_ESCAPE:
+				hud.close_guest_palettes()
 				hud.shop_dialog.visible = false
 				hud.warehouse_dialog.visible = false
 				hud.friends_dialog.visible = false

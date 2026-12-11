@@ -18,11 +18,18 @@ const FALLOW_SOIL = [
 	preload("res://assets/sprites/soil/soil_fallow_b_painted.webp"),
 ]
 const WET_SOIL_COLOR := Color(0.81, 0.77, 0.73)
+const HARVEST_BADGE := preload("res://assets/sprites/ui/guochao/harvest.webp")
+const STEAL_BADGE := preload("res://assets/sprites/ui/guochao/harvest_all.webp")
+const SHOVEL_BADGE := preload("res://assets/sprites/ui/guochao/shovel.webp")
+const HAZARD_DRY_TEX := preload("res://assets/sprites/crops/hazard_dry.svg")
 
 var plot_index: int = 0
 var _hovered: bool = false
 var _soil_color := Color.WHITE
 var _last_crop_path: String = ""
+var _last_soil_tex: Texture2D = null
+var _last_badge_state: int = -1
+var _bounce_tween: Tween = null
 
 @onready var soil_sprite: Sprite2D = $SoilSprite
 @onready var crop_sprite: Sprite2D = $CropSprite
@@ -30,8 +37,7 @@ var _last_crop_path: String = ""
 @onready var bug_anim: AnimatedSprite2D = $BugAnim
 @onready var mature_sparkle_anim: AnimatedSprite2D = $MatureSparkleAnim
 @onready var dry_sprite: Sprite2D = $DrySprite
-@onready var status_badge: PanelContainer = $StatusBadge
-@onready var status_label: Label = $StatusBadge/Margin/Label
+@onready var status_badge: TextureRect = $StatusBadge
 
 
 func _ready() -> void:
@@ -42,23 +48,7 @@ func _ready() -> void:
 	mature_sparkle_anim.scale = Vector2(0.95, 0.95)
 	mature_sparkle_anim.z_index = 2
 
-	if ResourceLoader.exists("res://assets/sprites/crops/hazard_dry.svg"):
-		dry_sprite.texture = SpriteSheetHelper.load_sheet_texture("res://assets/sprites/crops/hazard_dry.svg")
-
-	weed_anim.sprite_frames = SpriteSheetHelper.build_sprite_frames(
-		"res://assets/sprites/anim/anim_weed_sheet.png", 6, Vector2i(128, 128), 7.0, true
-	)
-	bug_anim.sprite_frames = SpriteSheetHelper.build_sprite_frames(
-		"res://assets/sprites/anim/anim_bug_sheet.png", 6, Vector2i(128, 128), 9.0, true
-	)
-	mature_sparkle_anim.sprite_frames = SpriteSheetHelper.build_sprite_frames(
-		"res://assets/sprites/anim/anim_mature_sparkle_sheet.png", 8, Vector2i(128, 128), 10.0, true
-	)
-
-	# Offset start frames across plots so animations look organic rather than synchronized
-	weed_anim.frame = plot_index % 6
-	bug_anim.frame = (plot_index * 2) % 6
-	mature_sparkle_anim.frame = (plot_index * 3) % 8
+	dry_sprite.texture = HAZARD_DRY_TEX
 	status_badge.z_index = 4
 
 
@@ -77,6 +67,20 @@ func _update_soil_color() -> void:
 	soil_sprite.self_modulate = _soil_color * Color(0.87, 0.85, 0.80) if _hovered else _soil_color
 
 
+func _set_badge_state(state: int) -> void:
+	if _last_badge_state == state:
+		return
+	_last_badge_state = state
+	status_badge.visible = state != 0
+	match state:
+		1:
+			status_badge.texture = HARVEST_BADGE
+		2:
+			status_badge.texture = STEAL_BADGE
+		3:
+			status_badge.texture = SHOVEL_BADGE
+
+
 func refresh(plot_data: Dictionary, is_own: bool) -> void:
 	var unlocked: bool = bool(plot_data.get("unlocked", false))
 	var tier: int = int(plot_data.get("soil_tier", 0))
@@ -84,26 +88,20 @@ func refresh(plot_data: Dictionary, is_own: bool) -> void:
 	var cid: String = String(plot_data.get("crop_id", ""))
 	var stage: int = FarmManager.get_plot_stage(plot_data)
 
-	soil_sprite.texture = CULTIVATED_SOIL[tier] if unlocked else FALLOW_SOIL[plot_index % FALLOW_SOIL.size()]
+	var target_soil: Texture2D = CULTIVATED_SOIL[tier] if unlocked else FALLOW_SOIL[plot_index % FALLOW_SOIL.size()]
+	if target_soil != _last_soil_tex:
+		_last_soil_tex = target_soil
+		soil_sprite.texture = target_soil
 	_soil_color = WET_SOIL_COLOR if unlocked and watered else Color.WHITE
 	_update_soil_color()
 
-	if not unlocked:
+	if not unlocked or cid.is_empty():
 		crop_sprite.visible = false
 		_set_loop_anim(weed_anim, false)
 		_set_loop_anim(bug_anim, false)
 		_set_loop_anim(mature_sparkle_anim, false)
 		dry_sprite.visible = false
-		status_badge.visible = false
-		return
-
-	if cid.is_empty():
-		crop_sprite.visible = false
-		_set_loop_anim(weed_anim, false)
-		_set_loop_anim(bug_anim, false)
-		_set_loop_anim(mature_sparkle_anim, false)
-		dry_sprite.visible = false
-		status_badge.visible = false
+		_set_badge_state(0)
 		return
 
 	var crop_path: String = GameData.get_crop_texture_path(cid, stage)
@@ -120,33 +118,48 @@ func refresh(plot_data: Dictionary, is_own: bool) -> void:
 	var is_mature: bool = (stage == GameData.STAGE_MATURE)
 	if is_mature:
 		if is_own:
-			status_label.text = "可收获"
-			status_badge.modulate = Color(1.0, 0.92, 0.35, 1.0)
-			status_badge.visible = true
+			_set_badge_state(1)
 			mature_sparkle_anim.modulate = Color.WHITE
 			_set_loop_anim(mature_sparkle_anim, true)
 		elif FarmManager.can_steal_from_plot(plot_data, FarmManager.PLAYER_OWNER):
-			status_label.text = "可偷取"
-			status_badge.modulate = Color(1.0, 0.55, 0.45, 1.0)
-			status_badge.visible = true
+			_set_badge_state(2)
 			mature_sparkle_anim.modulate = Color(1.0, 0.72, 0.58)
 			_set_loop_anim(mature_sparkle_anim, true)
 		else:
-			status_badge.visible = false
+			_set_badge_state(0)
 			_set_loop_anim(mature_sparkle_anim, false)
 	elif withered and is_own:
-		status_label.text = "需铲除"
-		status_badge.modulate = Color(0.82, 0.72, 0.62, 0.95)
-		status_badge.visible = true
+		_set_badge_state(3)
 		_set_loop_anim(mature_sparkle_anim, false)
 	else:
-		status_badge.visible = false
+		_set_badge_state(0)
 		_set_loop_anim(mature_sparkle_anim, false)
+
+
+func _ensure_loop_frames(anim: AnimatedSprite2D) -> void:
+	if anim.sprite_frames != null:
+		return
+	if anim == weed_anim:
+		anim.sprite_frames = SpriteSheetHelper.build_sprite_frames(
+			"res://assets/sprites/anim/anim_weed_sheet.png", 6, Vector2i(128, 128), 7.0, true
+		)
+		anim.frame = plot_index % 6
+	elif anim == bug_anim:
+		anim.sprite_frames = SpriteSheetHelper.build_sprite_frames(
+			"res://assets/sprites/anim/anim_bug_sheet.png", 6, Vector2i(128, 128), 9.0, true
+		)
+		anim.frame = (plot_index * 2) % 6
+	elif anim == mature_sparkle_anim:
+		anim.sprite_frames = SpriteSheetHelper.build_sprite_frames(
+			"res://assets/sprites/anim/anim_mature_sparkle_sheet.png", 8, Vector2i(128, 128), 10.0, true
+		)
+		anim.frame = (plot_index * 3) % 8
 
 
 func _set_loop_anim(anim: AnimatedSprite2D, active: bool) -> void:
 	anim.visible = active
 	if active:
+		_ensure_loop_frames(anim)
 		anim.process_mode = Node.PROCESS_MODE_INHERIT
 		if not anim.is_playing():
 			anim.play("default")
@@ -157,6 +170,9 @@ func _set_loop_anim(anim: AnimatedSprite2D, active: bool) -> void:
 
 
 func play_bounce() -> void:
-	var tween := create_tween()
-	tween.tween_property(self, "scale", Vector2(1.08, 0.92), 0.08).set_trans(Tween.TRANS_QUAD)
-	tween.tween_property(self, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK)
+	if _bounce_tween != null and _bounce_tween.is_valid():
+		_bounce_tween.kill()
+	scale = Vector2.ONE
+	_bounce_tween = create_tween()
+	_bounce_tween.tween_property(self, "scale", Vector2(1.08, 0.92), 0.08).set_trans(Tween.TRANS_QUAD)
+	_bounce_tween.tween_property(self, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK)

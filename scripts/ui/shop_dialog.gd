@@ -7,7 +7,11 @@ signal closed
 
 var _active_tab: String = "seeds"
 var _seed_filter: String = "全部"
-var _built_key: String = ""
+var _last_header_tab: String = ""
+var _last_filter_styled: String = ""
+var _last_gold: int = -1
+var _grids: Dictionary = {}
+var _tab_levels: Dictionary = {}
 var _seed_bindings: Array[Dictionary] = []
 var _item_bindings: Array[Dictionary] = []
 var _dog_refs: Dictionary = {}
@@ -20,6 +24,7 @@ var _dog_refs: Dictionary = {}
 @onready var tab_items_btn: Button = $Center/Panel/VBox/Tabs/ItemsTab
 @onready var tab_dog_btn: Button = $Center/Panel/VBox/Tabs/DogTab
 @onready var filter_bar: HBoxContainer = $Center/Panel/VBox/FilterBar
+@onready var scroll_wrap: ScrollContainer = $Center/Panel/VBox/Scroll
 @onready var list_grid: GridContainer = $Center/Panel/VBox/Scroll/Grid
 
 
@@ -33,13 +38,28 @@ func _ready() -> void:
 	tab_items_btn.pressed.connect(func(): _switch_tab("items"))
 	tab_dog_btn.pressed.connect(func(): _switch_tab("dog"))
 
+	gold_label.add_theme_color_override("font_color", Color(0.65, 0.38, 0.02))
+	gold_label.add_theme_font_size_override("font_size", 16)
+
+	_grids["seeds"] = list_grid
+	for tab_id in ["items", "dog"]:
+		var g := GridContainer.new()
+		g.columns = 2 if tab_id == "items" else 1
+		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_theme_constant_override("h_separation", 12)
+		g.add_theme_constant_override("v_separation", 12)
+		g.visible = false
+		scroll_wrap.add_child(g)
+		_grids[tab_id] = g
+
 	for cat in ["全部", "蔬菜", "水果", "花卉", "珍稀"]:
 		var b := Button.new()
 		b.text = cat
 		b.pressed.connect(func():
 			AudioManager.play_sfx("click")
 			_seed_filter = cat
-			_rebuild()
+			_refresh_filter_bar()
+			_apply_seed_filter()
 		)
 		filter_bar.add_child(b)
 
@@ -50,7 +70,7 @@ func _ready() -> void:
 func open_shop(initial_tab: String = "seeds") -> void:
 	_active_tab = initial_tab
 	visible = true
-	_rebuild()
+	_show_active_tab()
 
 
 func _close() -> void:
@@ -61,85 +81,128 @@ func _close() -> void:
 
 func _switch_tab(tab_name: String) -> void:
 	AudioManager.play_sfx("click")
+	if _active_tab == tab_name and _grids.has(tab_name) and (_grids[tab_name] as GridContainer).get_child_count() > 0:
+		return
 	_active_tab = tab_name
-	_rebuild()
+	_show_active_tab()
 
 
 func _on_state_changed() -> void:
 	if not visible:
 		return
-	if _current_build_key() != _built_key:
-		_rebuild()
+	if _current_tab_key(_active_tab) != String(_tab_levels.get(_active_tab, "")):
+		_rebuild_tab(_active_tab)
 	else:
 		_update_dynamic_values()
 
 
-func _current_build_key() -> String:
-	var dog_lvl: int = FarmManager.dog_level if _active_tab == "dog" else -1
-	return "%s|%s|%d|%d" % [_active_tab, _seed_filter, FarmManager.level, dog_lvl]
+func _current_tab_key(tab_name: String) -> String:
+	if tab_name == "dog":
+		return "%d|%d" % [FarmManager.level, FarmManager.dog_level]
+	return str(FarmManager.level)
 
 
-func _rebuild() -> void:
-	_built_key = _current_build_key()
-	_seed_bindings.clear()
-	_item_bindings.clear()
-	_dog_refs.clear()
-
-	gold_label.text = "金币: %d" % FarmManager.gold
-	gold_label.add_theme_color_override("font_color", Color(0.65, 0.38, 0.02))
-	gold_label.add_theme_font_size_override("font_size", 16)
-
-	UITheme.style_button(tab_seeds_btn, UITheme.COL_GREEN if _active_tab == "seeds" else UITheme.COL_WOOD_MID)
-	UITheme.style_button(tab_items_btn, UITheme.COL_GREEN if _active_tab == "items" else UITheme.COL_WOOD_MID)
-	UITheme.style_button(tab_dog_btn, UITheme.COL_GREEN if _active_tab == "dog" else UITheme.COL_WOOD_MID)
-
+func _refresh_filter_bar() -> void:
 	filter_bar.visible = (_active_tab == "seeds")
+	if _last_filter_styled == _seed_filter:
+		return
+	_last_filter_styled = _seed_filter
 	for b in filter_bar.get_children():
 		var btn := b as Button
 		UITheme.style_button(btn, UITheme.COL_GOLD if btn.text == _seed_filter else Color(0.76, 0.66, 0.52))
 
-	UITheme.clear_children(list_grid)
 
-	if _active_tab == "seeds":
-		list_grid.columns = 2
-		_populate_seeds()
-	elif _active_tab == "items":
-		list_grid.columns = 2
-		_populate_items()
+func _apply_seed_filter() -> void:
+	for entry in _seed_bindings:
+		var card := entry["card"] as Control
+		card.visible = (_seed_filter == "全部" or String(entry["category"]) == _seed_filter)
+
+
+func _show_active_tab() -> void:
+	if _last_header_tab != _active_tab:
+		_last_header_tab = _active_tab
+		UITheme.style_button(tab_seeds_btn, UITheme.COL_GREEN if _active_tab == "seeds" else UITheme.COL_WOOD_MID)
+		UITheme.style_button(tab_items_btn, UITheme.COL_GREEN if _active_tab == "items" else UITheme.COL_WOOD_MID)
+		UITheme.style_button(tab_dog_btn, UITheme.COL_GREEN if _active_tab == "dog" else UITheme.COL_WOOD_MID)
+
+	_refresh_filter_bar()
+	for k in _grids:
+		(_grids[k] as GridContainer).visible = (k == _active_tab)
+
+	var want_key := _current_tab_key(_active_tab)
+	if String(_tab_levels.get(_active_tab, "")) != want_key:
+		_rebuild_tab(_active_tab)
 	else:
-		list_grid.columns = 1
-		_populate_dog()
+		_update_dynamic_values()
+
+
+func _rebuild_tab(tab_name: String) -> void:
+	_tab_levels[tab_name] = _current_tab_key(tab_name)
+	var target_grid := _grids[tab_name] as GridContainer
+	UITheme.clear_children(target_grid)
+
+	if tab_name == "seeds":
+		_seed_bindings.clear()
+		_populate_seeds(target_grid)
+		_apply_seed_filter()
+	elif tab_name == "items":
+		_item_bindings.clear()
+		_populate_items(target_grid)
+	else:
+		_dog_refs.clear()
+		_populate_dog(target_grid)
+
+	_last_gold = -1
+	_update_dynamic_values()
 
 
 func _update_dynamic_values() -> void:
-	gold_label.text = "金币: %d" % FarmManager.gold
+	var gold_changed: bool = (FarmManager.gold != _last_gold)
+	if gold_changed:
+		_last_gold = FarmManager.gold
+		gold_label.text = "金币: %d" % FarmManager.gold
+
 	if _active_tab == "seeds":
 		for entry in _seed_bindings:
 			var cid: String = String(entry["cid"])
-			var crop: Dictionary = entry["crop"]
 			var owned: int = int(FarmManager.seed_bag.get(cid, 0))
-			var meta: Label = entry["meta"] as Label
-			var total_rev: int = int(entry["total_rev"])
-			meta.text = "成熟 %s | 预计总产 %d金 | +%d经验/季\n背包已有: %d" % [
-				GameData.format_duration(float(crop["grow_seconds"])),
-				total_rev,
-				int(crop["exp_reward"]),
-				owned,
-			]
-			var btns: Array = entry["buttons"]
-			for binfo in btns:
-				var btn: Button = binfo["btn"] as Button
-				btn.disabled = FarmManager.gold < int(binfo["cost"])
+			if owned != int(entry["last_owned"]):
+				entry["last_owned"] = owned
+				var crop: Dictionary = entry["crop"]
+				var meta: Label = entry["meta"] as Label
+				meta.text = "成熟 %s | 预计总产 %d金 | +%d经验/季\n背包已有: %d" % [
+					GameData.format_duration(float(crop["grow_seconds"])),
+					int(entry["total_rev"]),
+					int(crop["exp_reward"]),
+					owned,
+				]
+			if gold_changed:
+				var btns: Array = entry["buttons"]
+				var mask: int = 0
+				for i in range(btns.size()):
+					if FarmManager.gold < int(btns[i]["cost"]):
+						mask |= (1 << i)
+				if mask != int(entry["last_mask"]):
+					entry["last_mask"] = mask
+					for i in range(btns.size()):
+						(btns[i]["btn"] as Button).disabled = ((mask & (1 << i)) != 0)
 	elif _active_tab == "items":
 		for entry in _item_bindings:
 			var item_id: String = String(entry["item_id"])
 			var owned: int = int(FarmManager.item_bag.get(item_id, 0))
-			var title_lbl: Label = entry["title"] as Label
-			title_lbl.text = "%s (背包: %d)" % [String(entry["name"]), owned]
-			var btns: Array = entry["buttons"]
-			for binfo in btns:
-				var btn: Button = binfo["btn"] as Button
-				btn.disabled = FarmManager.gold < int(binfo["cost"])
+			if owned != int(entry["last_owned"]):
+				entry["last_owned"] = owned
+				(entry["title"] as Label).text = "%s (背包: %d)" % [String(entry["name"]), owned]
+			if gold_changed:
+				var btns: Array = entry["buttons"]
+				var mask: int = 0
+				for i in range(btns.size()):
+					if FarmManager.gold < int(btns[i]["cost"]):
+						mask |= (1 << i)
+				if mask != int(entry["last_mask"]):
+					entry["last_mask"] = mask
+					for i in range(btns.size()):
+						(btns[i]["btn"] as Button).disabled = ((mask & (1 << i)) != 0)
 	elif _active_tab == "dog":
 		if _dog_refs.has("status_lbl") and FarmManager.dog_level > 0:
 			var cur_info: Dictionary = GameData.DOG_TIERS[FarmManager.dog_level]
@@ -158,12 +221,9 @@ func _update_dynamic_values() -> void:
 			(_dog_refs["buy_food_btn"] as Button).disabled = FarmManager.gold < 40
 
 
-func _populate_seeds() -> void:
+func _populate_seeds(target_grid: GridContainer) -> void:
 	for cid in GameData.CROP_ORDER:
 		var crop: Dictionary = GameData.get_crop(cid)
-		if _seed_filter != "全部" and crop["category"] != _seed_filter:
-			continue
-
 		var unlocked: bool = FarmManager.level >= int(crop["unlock_level"])
 		var card := UITheme.make_card(true)
 		var hbox := HBoxContainer.new()
@@ -221,17 +281,25 @@ func _populate_seeds() -> void:
 				btn_row.add_child(b)
 				card_btns.append({"btn": b, "cost": cost})
 
+		var mask: int = 0
+		for i in range(card_btns.size()):
+			if (card_btns[i]["btn"] as Button).disabled:
+				mask |= (1 << i)
 		_seed_bindings.append({
 			"cid": cid,
+			"category": String(crop["category"]),
+			"card": card,
 			"crop": crop,
 			"meta": meta,
 			"total_rev": total_rev,
 			"buttons": card_btns,
+			"last_owned": owned,
+			"last_mask": mask,
 		})
-		list_grid.add_child(card)
+		target_grid.add_child(card)
 
 
-func _populate_items() -> void:
+func _populate_items(target_grid: GridContainer) -> void:
 	for item_id in GameData.ITEM_ORDER:
 		var item: Dictionary = GameData.ITEMS[item_id]
 		var unlocked: bool = FarmManager.level >= int(item["unlock_level"])
@@ -277,16 +345,22 @@ func _populate_items() -> void:
 				btn_row.add_child(b)
 				item_btns.append({"btn": b, "cost": cost})
 
+		var mask: int = 0
+		for i in range(item_btns.size()):
+			if (item_btns[i]["btn"] as Button).disabled:
+				mask |= (1 << i)
 		_item_bindings.append({
 			"item_id": item_id,
 			"name": String(item["name"]),
 			"title": title_lbl,
 			"buttons": item_btns,
+			"last_owned": owned,
+			"last_mask": mask,
 		})
-		list_grid.add_child(card)
+		target_grid.add_child(card)
 
 
-func _populate_dog() -> void:
+func _populate_dog(target_grid: GridContainer) -> void:
 	var card := UITheme.make_card(true)
 	var hbox := HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 18)
@@ -349,4 +423,4 @@ func _populate_dog() -> void:
 		btn_row.add_child(buy_food_btn)
 		_dog_refs["buy_food_btn"] = buy_food_btn
 
-	list_grid.add_child(card)
+	target_grid.add_child(card)

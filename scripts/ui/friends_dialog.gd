@@ -5,6 +5,8 @@ class_name FriendsDialog
 
 signal closed
 
+var _last_sig: String = ""
+
 @onready var panel: PanelContainer = $Center/Panel
 @onready var title_label: Label = $Center/Panel/VBox/Header/TitleLabel
 @onready var close_btn: Button = $Center/Panel/VBox/Header/CloseBtn
@@ -43,14 +45,28 @@ func _on_state_changed() -> void:
 
 func _rebuild() -> void:
 	home_btn.visible = not FarmManager.is_viewing_own_farm()
+	var sig_parts: PackedStringArray = [FarmManager.viewing_owner_id]
+	var status_cache: Dictionary = {}
+	for profile in GameData.FRIEND_PROFILES:
+		var fid: String = profile["id"]
+		var st: Dictionary = FarmManager.get_friend_status(fid)
+		var active: bool = FarmManager.is_friend_dog_active(fid)
+		status_cache[fid] = {"st": st, "dog": active}
+		sig_parts.append("%s:%d:%d:%s" % [fid, int(st.get("stealable", 0)), int(st.get("helpable", 0)), str(active)])
+	var sig := "|".join(sig_parts)
+	if sig == _last_sig and list_vbox.get_child_count() > 0:
+		return
+	_last_sig = sig
+
 	UITheme.clear_children(list_vbox)
 
 	for profile in GameData.FRIEND_PROFILES:
 		var fid: String = profile["id"]
-		var status: Dictionary = FarmManager.get_friend_status(fid)
+		var cached_entry: Dictionary = status_cache[fid]
+		var status: Dictionary = cached_entry["st"]
 		var stealable: int = int(status.get("stealable", 0))
 		var helpable: int = int(status.get("helpable", 0))
-		var has_dog: bool = FarmManager.is_friend_dog_active(fid)
+		var has_dog: bool = bool(cached_entry["dog"])
 
 		var card := UITheme.make_card()
 		var is_current: bool = (FarmManager.viewing_owner_id == fid)

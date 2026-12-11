@@ -1,18 +1,6 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/farm/farm_plot.gd" id="1_script"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
-bg_color = Color(0.22, 0.21, 0.12, 0.94)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.87, 0.73, 0.45, 0.95)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
 
 [node name="FarmPlot" type="Node2D"]
 script = ExtResource("1_script")
@@ -40,28 +28,12 @@ position = Vector2(18, -32)
 visible = false
 position = Vector2(0, -38)
 
-[node name="StatusBadge" type="PanelContainer" parent="."]
+[node name="StatusBadge" type="TextureRect" parent="."]
 visible = false
-offset_left = -28.0
-offset_top = 10.0
-offset_right = 28.0
-offset_bottom = 32.0
+offset_left = -12.0
+offset_top = 3.0
+offset_right = 12.0
+offset_bottom = 27.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
-
-[node name="Margin" type="MarginContainer" parent="StatusBadge"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/margin_left = 6
-theme_override_constants/margin_top = 2
-theme_override_constants/margin_right = 6
-theme_override_constants/margin_bottom = 2
-
-[node name="Label" type="Label" parent="StatusBadge/Margin"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.98, 0.9, 1)
-theme_override_font_sizes/font_size = 12
-text = "可收获"
-horizontal_alignment = 1
-vertical_alignment = 1
+expand_mode = 1
+stretch_mode = 5

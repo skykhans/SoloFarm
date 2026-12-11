@@ -352,7 +352,6 @@ const FRIEND_PROFILES: Array[Dictionary] = [
 		"unlocked_plots": 9,
 		"favorite_crops": ["strawberry", "radish", "carrot", "cabbage"],
 		"has_dog": false,
-		"avatar_color": Color(0.98, 0.56, 0.68),
 	},
 	{
 		"id": "friend_laowang",
@@ -362,7 +361,6 @@ const FRIEND_PROFILES: Array[Dictionary] = [
 		"unlocked_plots": 11,
 		"favorite_crops": ["corn", "tomato", "watermelon", "potato"],
 		"has_dog": true,
-		"avatar_color": Color(0.95, 0.68, 0.30),
 	},
 	{
 		"id": "friend_aqiang",
@@ -372,7 +370,6 @@ const FRIEND_PROFILES: Array[Dictionary] = [
 		"unlocked_plots": 13,
 		"favorite_crops": ["eggplant", "sunflower", "strawberry", "tomato"],
 		"has_dog": true,
-		"avatar_color": Color(0.38, 0.76, 0.52),
 	},
 	{
 		"id": "friend_lili",
@@ -382,7 +379,6 @@ const FRIEND_PROFILES: Array[Dictionary] = [
 		"unlocked_plots": 15,
 		"favorite_crops": ["rose", "sunflower", "blueberry", "strawberry"],
 		"has_dog": false,
-		"avatar_color": Color(0.75, 0.52, 0.94),
 	},
 	{
 		"id": "friend_xiaoming",
@@ -392,7 +388,6 @@ const FRIEND_PROFILES: Array[Dictionary] = [
 		"unlocked_plots": 18,
 		"favorite_crops": ["golden_apple", "pineapple", "watermelon", "rose"],
 		"has_dog": true,
-		"avatar_color": Color(0.32, 0.68, 0.96),
 	},
 	{
 		"id": "friend_azhai",
@@ -402,7 +397,6 @@ const FRIEND_PROFILES: Array[Dictionary] = [
 		"unlocked_plots": 8,
 		"favorite_crops": ["radish", "carrot", "cabbage", "corn"],
 		"has_dog": false,
-		"avatar_color": Color(0.55, 0.72, 0.85),
 	},
 ]
 

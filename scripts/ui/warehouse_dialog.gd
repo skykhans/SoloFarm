@@ -5,6 +5,8 @@ class_name WarehouseDialog
 
 signal closed
 
+var _last_sig: String = ""
+
 @onready var panel: PanelContainer = $Center/Panel
 @onready var title_label: Label = $Center/Panel/VBox/Header/TitleLabel
 @onready var close_btn: Button = $Center/Panel/VBox/Header/CloseBtn
@@ -39,7 +41,20 @@ func _on_state_changed() -> void:
 		_rebuild()
 
 
+func _compute_sig() -> String:
+	var parts: PackedStringArray = []
+	for cid in GameData.CROP_ORDER:
+		var qty: int = int(FarmManager.warehouse.get(cid, 0))
+		if qty > 0:
+			parts.append("%s:%d:%s" % [cid, qty, str(bool(FarmManager.warehouse_locked.get(cid, false)))])
+	return "|".join(parts)
+
+
 func _rebuild() -> void:
+	var sig := _compute_sig()
+	if sig == _last_sig and (list_grid.get_child_count() > 0 or empty_label.visible):
+		return
+	_last_sig = sig
 	UITheme.clear_children(list_grid)
 
 	var total_items: int = FarmManager.get_total_warehouse_items()

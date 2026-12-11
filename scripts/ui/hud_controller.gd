@@ -9,6 +9,7 @@ class_name HUDController
 var _farm_world: FarmWorld = null
 var _hovered_plot_idx: int = -1
 var _tooltip_timer: float = 0.0
+var _tooltip_pos_dirty: bool = false
 var _toast_tween: Tween = null
 var _context_plot_idx: int = -1
 var _tray_mode: String = "" # "" | "seed" | "fert"
@@ -17,14 +18,16 @@ var _wh_pill_btn: Button = null
 var _friends_pill_btn: Button = null
 var _fps_timer: float = 0.0
 var _fps_frames: int = 0
-var _fps_label: Label = null
 var _last_fps_val: int = -1
+var _farm_title: String = ""
 var _last_hud_sig: String = ""
 var _last_tray_sig: String = ""
+var _last_tasks_hi: int = -1
 
-@onready var avatar_frame: PanelContainer = $TopBar/Margin/HBox/AvatarFrame
-@onready var farm_title_lbl: Label = $TopBar/Margin/HBox/FarmTitle
-@onready var level_lbl: Label = $TopBar/Margin/HBox/LevelBadge/Lbl
+@onready var guest_button: Button = $TopBar/Margin/HBox/GuestButton
+@onready var commands_button: Button = $TopBar/Margin/HBox/CommandsButton
+@onready var guest_palette: PanelContainer = $GuestPalette
+@onready var commands_palette: PanelContainer = $CommandsPalette
 @onready var xp_bar: ProgressBar = $TopBar/Margin/HBox/XPBar
 @onready var gold_lbl: Label = $TopBar/Margin/HBox/GoldBox/GoldLbl
 @onready var gem_lbl: Label = $TopBar/Margin/HBox/GemBox/GemLbl
@@ -78,6 +81,7 @@ func _ready() -> void:
 	tray_panel.visible = false
 	toast_panel.visible = false
 
+	_build_guest_palettes()
 	_refresh_all()
 
 
@@ -88,11 +92,14 @@ func _process(delta: float) -> void:
 		var fps: int = int(round(float(_fps_frames) / maxf(0.001, _fps_timer)))
 		_fps_timer = 0.0
 		_fps_frames = 0
-		if _fps_label != null and _fps_label.visible and fps != _last_fps_val:
+		if fps != _last_fps_val:
 			_last_fps_val = fps
-			_fps_label.text = "%d FPS" % fps
+			_refresh_guest_tooltip()
 
 	if _hovered_plot_idx >= 0 and tooltip_panel.visible:
+		if _tooltip_pos_dirty:
+			_tooltip_pos_dirty = false
+			_position_floating_card(tooltip_panel, get_viewport().get_mouse_position() + Vector2(18, 18))
 		_tooltip_timer += delta
 		if _tooltip_timer >= 0.25:
 			_tooltip_timer = 0.0
@@ -100,49 +107,38 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		var mouse := (event as InputEventMouseButton).position
+		if guest_palette.visible and not guest_palette.get_global_rect().has_point(mouse) and not guest_button.get_global_rect().has_point(mouse):
+			guest_palette.hide()
+		if commands_palette.visible and not commands_palette.get_global_rect().has_point(mouse) and not commands_button.get_global_rect().has_point(mouse):
+			commands_palette.hide()
 	if _hovered_plot_idx >= 0 and tooltip_panel.visible and event is InputEventMouseMotion:
-		_position_floating_card(tooltip_panel, get_viewport().get_mouse_position() + Vector2(18, 18))
+		_tooltip_pos_dirty = true
 
 
 func _style_chrome() -> void:
 	var top_bar := $TopBar as PanelContainer
 	top_bar.add_theme_stylebox_override("panel", UITheme.make_panel_style(14, 6))
 
-	var nav_normal := StyleBoxFlat.new()
-	nav_normal.bg_color = Color("#eee9db")
-	nav_normal.set_corner_radius_all(8)
-	nav_normal.set_content_margin_all(5)
-	var nav_hover := nav_normal.duplicate() as StyleBoxFlat
-	nav_hover.bg_color = Color("#e1e9d8")
-	var nav_pressed := nav_normal.duplicate() as StyleBoxFlat
-	nav_pressed.bg_color = Color("#cddcc6")
-
-	avatar_frame.add_theme_stylebox_override("panel", nav_normal)
+	UITheme.style_button(guest_button, UITheme.COL_GREEN)
+	UITheme.style_button(commands_button, UITheme.COL_WOOD_MID)
+	guest_button.expand_icon = true
+	commands_button.icon = FarmGuestArt.command_icon(&"run")
+	commands_button.expand_icon = true
+	commands_button.tooltip_text = "人物动作"
+	for palette in [guest_palette, commands_palette]:
+		palette.add_theme_stylebox_override("panel", UITheme.make_panel_style(10, 10))
 	var nav_font := UITheme.get_ui_font()
-	farm_title_lbl.add_theme_font_override("font", nav_font)
-	var top_hbox := $TopBar/Margin/HBox as HBoxContainer
-	if top_hbox != null and _fps_label == null:
-		_fps_label = Label.new()
-		_fps_label.name = "FPSLbl"
-		_fps_label.text = "-- FPS"
-		_fps_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_fps_label.add_theme_font_override("font", nav_font)
-		_fps_label.add_theme_font_size_override("font_size", 13)
-		_fps_label.add_theme_color_override("font_color", Color("#2e6f40"))
-		top_hbox.add_child(_fps_label)
-		top_hbox.move_child(_fps_label, speed_btn.get_index())
-	var nav_ink := Color("#2f4235")
+	UITheme.set_button_icon(home_btn, "home", "回到我的农场")
+	UITheme.set_button_icon(speed_btn, "speed", "流速")
+	UITheme.set_button_icon(tasks_btn, "tasks", "每日任务")
+	UITheme.set_button_icon(almanac_btn, "almanac", "作物图鉴")
+	UITheme.set_button_icon(logs_btn, "logs", "消息动态")
+	UITheme.set_button_icon(settings_btn, "settings", "设置与帮助")
 	var nav_buttons: Array[Button] = [home_btn, speed_btn, tasks_btn, almanac_btn, logs_btn, settings_btn]
 	for button in nav_buttons:
-		button.add_theme_stylebox_override("normal", nav_normal)
-		button.add_theme_stylebox_override("hover", nav_hover)
-		button.add_theme_stylebox_override("pressed", nav_pressed)
-		button.add_theme_color_override("font_color", nav_ink)
-		button.add_theme_color_override("font_hover_color", nav_ink)
-		button.add_theme_color_override("font_pressed_color", nav_ink)
-		button.add_theme_font_override("font", nav_font)
-		button.add_theme_font_size_override("font_size", 16)
-		button.focus_mode = Control.FOCUS_NONE
+		UITheme.style_button(button, UITheme.COL_WOOD_MID)
 
 	UITheme.style_jade_progress_bar(xp_bar)
 	UITheme.style_jade_progress_bar(tooltip_bar)
@@ -180,6 +176,70 @@ func _wire_signals() -> void:
 
 	pop_upgrade_btn.pressed.connect(_on_upgrade_plot_pressed)
 	pop_close_btn.pressed.connect(func(): plot_popover.visible = false)
+
+
+func _build_guest_palettes() -> void:
+	guest_button.pressed.connect(func():
+		var opening := not guest_palette.visible
+		close_guest_palettes()
+		if opening:
+			for button in $GuestPalette/Grid.get_children():
+				UITheme.style_button(button, UITheme.COL_GREEN if button.name == FarmManager.guest_id else UITheme.COL_WOOD_MID)
+			guest_palette.show()
+	)
+	commands_button.pressed.connect(func():
+		var opening := not commands_palette.visible
+		close_guest_palettes()
+		if opening:
+			commands_palette.show()
+	)
+
+	for id in FarmGuestArt.GUESTS:
+		var button := _palette_button(id, FarmGuestArt.caption(id), Vector2(79, 79))
+		button.icon = FarmGuestArt.avatar(id)
+		button.pressed.connect(func():
+			guest_palette.hide()
+			FarmManager.select_guest(id)
+			_show_toast("已选择 " + FarmGuestArt.caption(id), "info")
+		)
+		$GuestPalette/Grid.add_child(button)
+	for action in FarmGuestArt.COMMANDS:
+		var button := _palette_button(action, FarmGuestArt.COMMANDS[action], Vector2(71, 61))
+		button.pressed.connect(func():
+			commands_palette.hide()
+			_farm_world.send_guest_command(action)
+		)
+		button.icon = FarmGuestArt.command_icon(action)
+		$CommandsPalette/Grid.add_child(button)
+
+	for overlay in [guest_palette, commands_palette, shop_dialog, warehouse_dialog, friends_dialog, info_dialog]:
+		overlay.visibility_changed.connect(_sync_guest_controls)
+
+
+func _palette_button(id: StringName, hint: String, size: Vector2) -> Button:
+	var button := Button.new()
+	button.name = id
+	button.tooltip_text = hint
+	button.accessibility_name = hint
+	button.expand_icon = true
+	button.custom_minimum_size = size
+	UITheme.style_button(button, UITheme.COL_WOOD_MID)
+	return button
+
+
+func close_guest_palettes() -> void:
+	guest_palette.hide()
+	commands_palette.hide()
+
+
+func _sync_guest_controls() -> void:
+	if _farm_world != null:
+		_farm_world.guest.controls_blocked = guest_palette.visible or commands_palette.visible or shop_dialog.visible or warehouse_dialog.visible or friends_dialog.visible or info_dialog.visible
+
+
+func _refresh_guest_tooltip() -> void:
+	guest_button.accessibility_name = "切换人物 · " + FarmGuestArt.caption(FarmManager.guest_id)
+	guest_button.tooltip_text = "%s\n切换人物 · %s · %d FPS" % [FarmGuestArt.caption(FarmManager.guest_id), _farm_title, maxi(_last_fps_val, 0)]
 
 
 func _open_info(tab: String) -> void:
@@ -242,14 +302,14 @@ func _build_bottom_dock() -> void:
 	dock_hbox.add_child(sep)
 
 	if is_own:
-		var harvest_all := _make_action_pill("一键全收", UITheme.COL_GOLD, "res://assets/sprites/ui/guochao/harvest.webp")
+		var harvest_all := _make_action_pill("一键全收", UITheme.COL_GOLD, "harvest_all")
 		harvest_all.pressed.connect(func():
 			_close_tray()
 			FarmManager.harvest_all_own()
 		)
 		dock_hbox.add_child(harvest_all)
 
-	var shop_btn := _make_action_pill("商店", UITheme.COL_WOOD_MID, "res://assets/sprites/ui/guochao/market.webp")
+	var shop_btn := _make_action_pill("商店", UITheme.COL_WOOD_MID, "market")
 	shop_btn.pressed.connect(func():
 		AudioManager.play_sfx("click")
 		_close_tray()
@@ -258,8 +318,8 @@ func _build_bottom_dock() -> void:
 	dock_hbox.add_child(shop_btn)
 
 	var wh_count: int = FarmManager.get_total_warehouse_items()
-	var wh_txt := "仓库(%d)" % wh_count if wh_count > 0 else "仓库"
-	_wh_pill_btn = _make_action_pill(wh_txt, UITheme.COL_WOOD_MID, "res://assets/sprites/ui/guochao/warehouse.webp")
+	var wh_txt := "仓库 · %d 件" % wh_count
+	_wh_pill_btn = _make_action_pill(wh_txt, UITheme.COL_WOOD_MID, "warehouse")
 	_wh_pill_btn.pressed.connect(func():
 		AudioManager.play_sfx("click")
 		_close_tray()
@@ -267,7 +327,7 @@ func _build_bottom_dock() -> void:
 	)
 	dock_hbox.add_child(_wh_pill_btn)
 
-	_friends_pill_btn = _make_action_pill("好友串门", UITheme.COL_WOOD_MID, "res://assets/sprites/ui/guochao/neighbors.webp")
+	_friends_pill_btn = _make_action_pill("好友串门", UITheme.COL_WOOD_MID, "neighbors")
 	_friends_pill_btn.pressed.connect(func():
 		AudioManager.play_sfx("click")
 		_close_tray()
@@ -281,48 +341,17 @@ func _build_bottom_dock() -> void:
 func _make_dock_button(caption: String, icon_path: String) -> Button:
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(64, 64)
-	btn.focus_mode = Control.FOCUS_NONE
-
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_top", 7)
-	margin.add_theme_constant_override("margin_bottom", 8)
-	btn.add_child(margin)
-
-	var v := VBoxContainer.new()
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", -1)
-	margin.add_child(v)
-
-	var tex := TextureRect.new()
-	tex.custom_minimum_size = Vector2(34, 34)
-	tex.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.texture = UITheme.load_tex(icon_path)
-	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(tex)
-
-	var lbl := UITheme.make_label(caption, 12, UITheme.COL_TEXT_DARK)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(lbl)
-
+	UITheme.set_button_icon(btn, icon_path.get_file().get_basename(), caption)
+	btn.add_theme_constant_override("icon_max_width", 42)
 	return btn
 
 
-func _make_action_pill(caption: String, col: Color, icon_path: String = "") -> Button:
+func _make_action_pill(caption: String, col: Color, icon_name: String) -> Button:
 	var btn := Button.new()
-	btn.text = caption
-	btn.custom_minimum_size = Vector2(112, 46)
+	btn.custom_minimum_size = Vector2(60, 54)
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	btn.add_theme_font_size_override("font_size", 15)
-	if not icon_path.is_empty():
-		btn.icon = UITheme.load_tex(icon_path)
-		btn.expand_icon = true
-		btn.add_theme_constant_override("h_separation", 6)
-		btn.add_theme_constant_override("icon_max_width", 26)
+	UITheme.set_button_icon(btn, icon_name, caption)
+	btn.add_theme_constant_override("icon_max_width", 36)
 	UITheme.style_button(btn, col)
 	return btn
 
@@ -474,35 +503,36 @@ func _refresh_all() -> void:
 	var need_exp: int = GameData.exp_needed_for_level(FarmManager.level)
 	var claimable: int = FarmManager.get_claimable_task_count()
 	var wh_cnt: int = FarmManager.get_total_warehouse_items() if _wh_pill_btn != null else -1
-	var total_steal: int = -1
-	if _friends_pill_btn != null:
-		total_steal = 0
-		for p in GameData.FRIEND_PROFILES:
-			total_steal += int(FarmManager.get_friend_status(String(p["id"])).get("stealable", 0))
+	var total_steal: int = FarmManager.get_total_friend_stealable() if _friends_pill_btn != null else -1
 
-	var hud_sig: String = "%s|%d|%d|%d|%d|%d|%d|%d|%d" % [
+	var hud_sig: String = "%s|%d|%d|%d|%d|%d|%d|%d|%d|%s" % [
 		title_txt, FarmManager.level, FarmManager.exp, FarmManager.gold, FarmManager.gems,
-		int(FarmManager.time_scale), claimable, wh_cnt, total_steal
+		int(FarmManager.time_scale), claimable, wh_cnt, total_steal, FarmManager.guest_id
 	]
 	if hud_sig != _last_hud_sig:
 		_last_hud_sig = hud_sig
-		farm_title_lbl.text = title_txt
-		level_lbl.text = "Lv.%d" % FarmManager.level
+		_farm_title = title_txt
+		guest_button.icon = FarmGuestArt.avatar(FarmManager.guest_id)
+		_refresh_guest_tooltip()
 		xp_bar.max_value = need_exp
 		xp_bar.value = FarmManager.exp
-		xp_bar.tooltip_text = "经验 %d / %d" % [FarmManager.exp, need_exp]
+		xp_bar.tooltip_text = "等级 %d · 经验 %d / %d" % [FarmManager.level, FarmManager.exp, need_exp]
 		gold_lbl.text = str(FarmManager.gold)
 		gem_lbl.text = str(FarmManager.gems)
 
 		home_btn.visible = not FarmManager.is_viewing_own_farm()
-		speed_btn.text = "流速 %dx" % int(FarmManager.time_scale)
-		tasks_btn.text = "任务(%d)" % claimable if claimable > 0 else "任务"
+		speed_btn.tooltip_text = "流速 %dx" % int(FarmManager.time_scale)
+		tasks_btn.tooltip_text = "每日任务 · %d 项可领取" % claimable
+		var tasks_hi: int = 1 if claimable > 0 else 0
+		if tasks_hi != _last_tasks_hi:
+			_last_tasks_hi = tasks_hi
+			UITheme.style_button(tasks_btn, UITheme.COL_GOLD if tasks_hi == 1 else UITheme.COL_WOOD_MID)
 
 		if _wh_pill_btn != null:
-			_wh_pill_btn.text = "仓库(%d)" % wh_cnt if wh_cnt > 0 else "仓库"
+			_wh_pill_btn.tooltip_text = "仓库 · %d 件" % wh_cnt
 
 		if _friends_pill_btn != null:
-			_friends_pill_btn.text = "好友(可偷%d)" % total_steal if total_steal > 0 else "好友串门"
+			_friends_pill_btn.tooltip_text = "好友串门 · %d 块地可偷取" % total_steal
 
 	if tray_panel.visible:
 		_rebuild_tray()

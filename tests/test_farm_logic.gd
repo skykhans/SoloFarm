@@ -85,8 +85,8 @@ func _initialize() -> void:
 		)
 		assert(sf_loop.get_frame_count("default") == int(item[1]), "Anim frame count mismatch for " + String(item[0]))
 
-	# Test Zhuge Liang blessing helper
-	farm_mgr.apply_zhuge_blessing(5.0)
+	# Test guest blessing helper
+	farm_mgr.apply_guest_blessing(5.0)
 
 	# Verify all UI dialogs open and rebuild cleanly
 	var hud: Node = main_inst.get_node("HUD")

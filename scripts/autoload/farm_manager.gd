@@ -15,7 +15,7 @@ signal dog_alerted(message: String)
 const SAVE_PATH: String = "user://solofarm_save.json"
 const SAVE_VERSION: int = 1
 const PLAYER_OWNER: String = "player"
-const DISPLAY_MODES: Array[String] = ["1280x720", "1600x900", "1920x1080", "fullscreen"]
+const DISPLAY_MODES: Array[String] = ["800x450", "1280x720", "1600x900", "1920x1080", "fullscreen"]
 
 # Core player profile
 var farm_name: String = "我的开心农场"
@@ -44,7 +44,8 @@ var logs: Array[Dictionary] = []
 var task_progress: Dictionary = {}
 var task_claimed: Dictionary = {}
 var time_scale: float = 1.0
-var display_mode: String = "1600x900"
+var guest_id: String = FarmGuestArt.DEFAULT_ID
+var display_mode: String = "800x450"
 var vsync_enabled: bool = false
 
 # Current interactive state
@@ -59,6 +60,8 @@ var _npc_visit_timer: float = 45.0
 var _friend_ai_timer: float = 0.0
 var _sim_accum: float = 0.0
 var _save_dirty: bool = false
+var _friend_steal_dirty: bool = true
+var _cached_total_steal: int = 0
 var _last_saved_unix: float = 0.0
 
 
@@ -80,7 +83,7 @@ func _process(delta: float) -> void:
 		_advance_farm_plots(player_plots, sim_delta, true)
 
 	_friend_ai_timer += delta
-	if _friend_ai_timer >= 1.0:
+	if _friend_ai_timer >= 2.0:
 		_tick_friends(_friend_ai_timer * time_scale)
 		_friend_ai_timer = 0.0
 
@@ -125,6 +128,7 @@ func _init_new_game() -> void:
 	task_progress = {}
 	task_claimed = {}
 	time_scale = 1.0
+	guest_id = FarmGuestArt.DEFAULT_ID
 
 	player_plots.clear()
 	for i in range(GameData.MAX_PLOTS):
@@ -181,6 +185,9 @@ func _seed_plot_direct(plot: Dictionary, crop_id: String, progress_ratio: float)
 	plot["dry_timer"] = _rng.randf_range(24.0, 55.0)
 	if progress_ratio >= 1.0:
 		_finalize_maturity(plot)
+	else:
+		plot["total_yield"] = 0
+		plot["remaining_yield"] = 0
 
 
 func _init_friend_farms() -> void:
@@ -218,6 +225,7 @@ func _init_friend_farms() -> void:
 			"plots": plots,
 			"dog_fed_until": Time.get_unix_time_from_system() + 3600.0 if bool(profile["has_dog"]) else 0.0,
 		}
+	_friend_steal_dirty = true
 
 
 # ---------------------------------------------------------------------------
@@ -275,7 +283,7 @@ func _advance_farm_plots(plots: Array, delta: float, is_player: bool) -> void:
 	var emit_updates: bool = is_player and viewing_owner_id == PLAYER_OWNER
 	for i in range(plots.size()):
 		var p: Dictionary = plots[i]
-		if not bool(p["unlocked"]) or bool(p["withered"]):
+		if not bool(p["unlocked"]) or bool(p["withered"]) or int(p["total_yield"]) > 0:
 			continue
 		var cid: String = String(p["crop_id"])
 		if cid.is_empty():
@@ -380,11 +388,12 @@ func _tick_friends(delta: float) -> void:
 				_seed_plot_direct(p, next_cid2, 0.0)
 				if viewing_owner_id == fid:
 					plot_updated.emit(fid, i)
-			elif get_plot_stage(p) == GameData.STAGE_MATURE and _rng.randf() < 0.004:
+			elif int(p["total_yield"]) > 0 and _rng.randf() < 0.008 and get_plot_stage(p) == GameData.STAGE_MATURE:
 				# Friend harvests their own mature crop occasionally and enters next season
 				_advance_crop_to_next_season_or_wither(p)
 				if viewing_owner_id == fid:
 					plot_updated.emit(fid, i)
+	_friend_steal_dirty = true
 
 
 func _simulate_npc_visit_to_player() -> void:
@@ -711,7 +720,7 @@ func _shovel_own(idx: int, plot: Dictionary) -> Dictionary:
 	return {"ok": true}
 
 
-func _harvest_own_plot(idx: int, plot: Dictionary, play_sound: bool = true) -> Dictionary:
+func _harvest_own_plot(idx: int, plot: Dictionary, play_sound: bool = true, emit_state: bool = true) -> Dictionary:
 	if get_plot_stage(plot) != GameData.STAGE_MATURE:
 		return {"ok": false}
 	var cid: String = String(plot["crop_id"])
@@ -732,8 +741,13 @@ func _harvest_own_plot(idx: int, plot: Dictionary, play_sound: bool = true) -> D
 	vfx_requested.emit(idx, "harvest")
 	popup_requested.emit(idx, "收获 %s x%d! +%d EXP" % [crop["name"], amt, exp_gain], Color(1.0, 0.90, 0.25))
 	plot_updated.emit(PLAYER_OWNER, idx)
-	state_changed.emit()
+	if emit_state:
+		state_changed.emit()
 	return {"ok": true, "amount": amt}
+
+
+func harvest_plot(idx: int) -> bool:
+	return is_viewing_own_farm() and bool(_harvest_own_plot(idx, player_plots[idx]).get("ok", false))
 
 
 func harvest_all_own() -> int:
@@ -742,12 +756,13 @@ func harvest_all_own() -> int:
 	var count: int = 0
 	for i in range(player_plots.size()):
 		if get_plot_stage(player_plots[i]) == GameData.STAGE_MATURE:
-			var res: Dictionary = _harvest_own_plot(i, player_plots[i], false)
+			var res: Dictionary = _harvest_own_plot(i, player_plots[i], false, false)
 			if bool(res.get("ok", false)):
 				count += 1
 	if count > 0:
 		AudioManager.play_sfx("harvest")
 		toast_requested.emit("一键收获完成！共收获 %d 块成熟作物！" % count, "success")
+		state_changed.emit()
 	else:
 		toast_requested.emit("当前没有成熟的作物可以收获哦。", "info")
 	return count
@@ -775,15 +790,19 @@ func _advance_crop_to_next_season_or_wither(plot: Dictionary) -> void:
 # Friend Interactions (Stealing, Helping, Pranking)
 # ---------------------------------------------------------------------------
 func can_steal_from_plot(plot: Dictionary, thief_id: String = PLAYER_OWNER) -> bool:
-	if get_plot_stage(plot) != GameData.STAGE_MATURE:
+	if bool(plot["withered"]) or String(plot["crop_id"]).is_empty():
+		return false
+	var total: int = int(plot["total_yield"])
+	if total <= 0:
+		return false
+	var rem: int = int(plot["remaining_yield"])
+	var min_floor: int = int(ceil(float(total) * 0.55))
+	if rem <= min_floor:
 		return false
 	var stolen_by: Array = plot["stolen_by"]
 	if thief_id in stolen_by:
 		return false
-	var total: int = int(plot["total_yield"])
-	var rem: int = int(plot["remaining_yield"])
-	var min_floor: int = int(ceil(float(total) * 0.55))
-	return rem > min_floor
+	return get_plot_stage(plot) == GameData.STAGE_MATURE
 
 
 func _compute_steal_amount(plot: Dictionary) -> int:
@@ -841,6 +860,7 @@ func _steal_friend_plot(idx: int, plot: Dictionary) -> Dictionary:
 	AudioManager.play_sfx("steal")
 	vfx_requested.emit(idx, "harvest")
 	popup_requested.emit(idx, "偷菜成功! %s +%d" % [crop["name"], amt], Color(1.0, 0.85, 0.3))
+	_friend_steal_dirty = true
 	plot_updated.emit(fid, idx)
 	state_changed.emit()
 	return {"ok": true, "amount": amt}
@@ -1227,6 +1247,19 @@ func get_friend_status(fid: String) -> Dictionary:
 	return {"stealable": stealable, "helpable": helpable}
 
 
+func get_total_friend_stealable() -> int:
+	if _friend_steal_dirty:
+		var total := 0
+		for fid in friend_farms:
+			var plots: Array = friend_farms[fid]["plots"]
+			for p in plots:
+				if bool(p["unlocked"]) and can_steal_from_plot(p, PLAYER_OWNER):
+					total += 1
+		_cached_total_steal = total
+		_friend_steal_dirty = false
+	return _cached_total_steal
+
+
 func get_claimable_task_count() -> int:
 	var cnt := 0
 	for t in GameData.DAILY_TASKS:
@@ -1250,7 +1283,7 @@ func set_time_scale(scale_val: float) -> void:
 
 func set_display_mode(mode: String) -> void:
 	if mode not in DISPLAY_MODES:
-		mode = "1600x900"
+		mode = "800x450"
 	display_mode = mode
 	apply_display_settings()
 	state_changed.emit()
@@ -1273,9 +1306,11 @@ func apply_display_settings() -> void:
 		return
 	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	var target_size := Vector2i(1600, 900)
+	var target_size := Vector2i(800, 450)
 	if display_mode == "1280x720":
 		target_size = Vector2i(1280, 720)
+	elif display_mode == "1600x900":
+		target_size = Vector2i(1600, 900)
 	elif display_mode == "1920x1080":
 		target_size = Vector2i(1920, 1080)
 	var screen_idx: int = DisplayServer.window_get_current_screen()
@@ -1289,7 +1324,15 @@ func apply_display_settings() -> void:
 			DisplayServer.window_set_position(usable.position + (usable.size - target_size) / 2)
 
 
-func apply_zhuge_blessing(bonus_seconds: float = 5.0) -> void:
+func select_guest(id: String) -> void:
+	if id == guest_id or not FarmGuestArt.GUESTS.has(id):
+		return
+	guest_id = id
+	save_game()
+	state_changed.emit()
+
+
+func apply_guest_blessing(bonus_seconds: float = 5.0, caster: String = FarmGuestArt.DEFAULT_ID) -> void:
 	if not is_viewing_own_farm():
 		return
 	var affected: int = 0
@@ -1307,11 +1350,11 @@ func apply_zhuge_blessing(bonus_seconds: float = 5.0) -> void:
 		plot_updated.emit(PLAYER_OWNER, i)
 	if affected > 0:
 		AudioManager.play_sfx("fert")
-		toast_requested.emit("诸葛亮借东风！%d 块作物加速生长 +%ds！" % [affected, int(bonus_seconds)], "success")
+		toast_requested.emit("%s · %d 块作物加速生长 +%ds" % [FarmGuestArt.caption(caster), affected, int(bonus_seconds)], "success")
 	else:
 		gold += 10
 		AudioManager.play_sfx("coin")
-		toast_requested.emit("孔明清风赐福！获得 +10 金币！", "success")
+		toast_requested.emit("%s · 获得 +10 金币" % FarmGuestArt.caption(caster), "success")
 	state_changed.emit()
 
 
@@ -1348,6 +1391,7 @@ func save_game() -> void:
 		"task_progress": task_progress,
 		"task_claimed": task_claimed,
 		"time_scale": time_scale,
+		"guest_id": guest_id,
 		"display_mode": display_mode,
 		"vsync_enabled": vsync_enabled,
 		"sfx_enabled": AudioManager.sfx_enabled,
@@ -1391,9 +1435,11 @@ func load_game() -> bool:
 	task_progress = _to_int_dict(data.get("task_progress", {}))
 	task_claimed = data.get("task_claimed", {})
 	time_scale = float(data.get("time_scale", 1.0))
-	display_mode = String(data.get("display_mode", "1600x900"))
+	var saved_guest := String(data.get("guest_id", FarmGuestArt.DEFAULT_ID))
+	guest_id = saved_guest if FarmGuestArt.GUESTS.has(saved_guest) else FarmGuestArt.DEFAULT_ID
+	display_mode = String(data.get("display_mode", "800x450"))
 	if display_mode not in DISPLAY_MODES:
-		display_mode = "1600x900"
+		display_mode = "800x450"
 	vsync_enabled = bool(data.get("vsync_enabled", false))
 
 	AudioManager.set_sfx_enabled(bool(data.get("sfx_enabled", true)))
@@ -1414,6 +1460,7 @@ func load_game() -> bool:
 					friend_farms[fid]["plots"] = fplots
 				friend_farms[fid]["dog_fed_until"] = float(fentry.get("dog_fed_until", 0.0))
 
+	_friend_steal_dirty = true
 	# Offline progression!
 	var saved_unix: float = float(data.get("saved_unix", Time.get_unix_time_from_system()))
 	var elapsed_offline: float = clampf(Time.get_unix_time_from_system() - saved_unix, 0.0, 86400.0)
