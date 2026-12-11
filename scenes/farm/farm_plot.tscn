@@ -10,7 +10,7 @@ scale = Vector2(0.5, 0.5)
 
 [node name="DrySprite" type="Sprite2D" parent="."]
 visible = false
-position = Vector2(0, -32)
+position = Vector2(0, 12)
 
 [node name="CropSprite" type="Sprite2D" parent="."]
 visible = false

@@ -56,6 +56,8 @@ var _cmd_palette_built: bool = false
 @onready var pop_desc: Label = $PlotPopover/Margin/VBox/Desc
 @onready var pop_upgrade_btn: Button = $PlotPopover/Margin/VBox/Btns/UpgradeBtn
 @onready var pop_close_btn: Button = $PlotPopover/Margin/VBox/Btns/CloseBtn
+@onready var seed_picker: PanelContainer = $SeedPicker
+@onready var seed_grid: GridContainer = $SeedPicker/Seeds
 
 @onready var toast_panel: PanelContainer = $ToastPanel
 @onready var toast_lbl: Label = $ToastPanel/Margin/Label
@@ -76,6 +78,7 @@ func _ready() -> void:
 	if _farm_world != null:
 		_farm_world.plot_hovered.connect(_on_plot_hovered)
 		_farm_world.plot_context_requested.connect(_on_plot_context_requested)
+		_farm_world.plot_seed_requested.connect(_open_seed_picker)
 		_farm_world.mailbox_clicked.connect(func(): info_dialog.open_tab("logs"))
 		_farm_world.dog_clicked.connect(func(): shop_dialog.open_shop("dog"))
 
@@ -116,6 +119,8 @@ func _input(event: InputEvent) -> void:
 			guest_palette.hide()
 		if commands_palette.visible and not commands_palette.get_global_rect().has_point(mouse) and not commands_button.get_global_rect().has_point(mouse):
 			commands_palette.hide()
+		if seed_picker.visible and not seed_picker.get_global_rect().has_point(mouse):
+			seed_picker.hide()
 	if _hovered_plot_idx >= 0 and tooltip_panel.visible and event is InputEventMouseMotion:
 		_tooltip_pos_dirty = true
 
@@ -150,6 +155,7 @@ func _style_chrome() -> void:
 	tray_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(10, 6))
 	tooltip_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(0, 0, 10))
 	plot_popover.add_theme_stylebox_override("panel", UITheme.make_panel_style())
+	seed_picker.add_theme_stylebox_override("panel", UITheme.make_panel_style(10, 10))
 	toast_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style())
 	for label in [tooltip_title, tooltip_detail, pop_title, pop_desc, toast_lbl]:
 		label.add_theme_font_override("font", nav_font)
@@ -165,7 +171,10 @@ func _style_chrome() -> void:
 func _wire_signals() -> void:
 	FarmManager.state_changed.connect(_refresh_all)
 	FarmManager.farm_switched.connect(func(_id): _on_farm_switched())
-	FarmManager.tool_changed.connect(func(_m, _id): _refresh_tool_highlights())
+	FarmManager.tool_changed.connect(func(_m, _id):
+		seed_picker.hide()
+		_refresh_tool_highlights()
+	)
 	FarmManager.toast_requested.connect(_show_toast)
 	FarmManager.leveled_up.connect(_on_leveled_up)
 	FarmManager.dog_alerted.connect(func(msg): _show_toast(msg, "success"))
@@ -559,13 +568,14 @@ func _refresh_all() -> void:
 func _on_farm_switched() -> void:
 	_close_tray()
 	plot_popover.visible = false
+	seed_picker.hide()
 	_build_bottom_dock()
 	_refresh_all()
 
 
 func _on_plot_hovered(plot_idx: int, screen_pos: Vector2) -> void:
 	_hovered_plot_idx = plot_idx
-	if plot_idx < 0:
+	if plot_idx < 0 or seed_picker.visible:
 		tooltip_panel.visible = false
 		return
 	_update_tooltip_content(plot_idx)
@@ -593,7 +603,7 @@ func _update_tooltip_content(plot_idx: int) -> void:
 	if cid.is_empty():
 		tooltip_title.text = "第 %d 块地 · %s" % [plot_idx + 1, tier_info["name"]]
 		var bonus_pct := int(round(float(tier_info["yield_bonus"]) * 100.0))
-		tooltip_detail.text = "空闲中 (产量+%d%%)\n右键可升级土壤品质" % bonus_pct if is_own else "好友这块地暂无作物"
+		tooltip_detail.text = "空闲中 (产量+%d%%)\n左键选种 · 右键升级土壤" % bonus_pct if is_own else "好友这块地暂无作物"
 		tooltip_bar.visible = false
 		return
 
@@ -634,9 +644,43 @@ func _update_tooltip_content(plot_idx: int) -> void:
 	tooltip_bar.value = prog * 100.0
 
 
+func _open_seed_picker(plot_idx: int, screen_pos: Vector2) -> void:
+	if not FarmManager.can_plant_plot(plot_idx):
+		return
+	seed_picker.hide()
+	plot_popover.hide()
+	tooltip_panel.hide()
+	UITheme.clear_children(seed_grid)
+	for crop_id: String in GameData.CROP_ORDER:
+		var stock := int(FarmManager.seed_bag.get(crop_id, 0))
+		if stock <= 0:
+			continue
+		var crop_name := String(GameData.get_crop(crop_id)["name"])
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(62, 62)
+		button.expand_icon = true
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.icon = UITheme.load_tex(GameData.get_crop_texture_path(crop_id, GameData.STAGE_MATURE))
+		button.tooltip_text = "%s · 种子余 %d" % [crop_name, stock]
+		button.accessibility_name = button.tooltip_text
+		button.pressed.connect(func():
+			seed_picker.hide()
+			_farm_world.plant_seed_at(plot_idx, crop_id)
+		)
+		UITheme.style_button(button, UITheme.COL_WOOD_MID)
+		seed_grid.add_child(button)
+	if seed_grid.get_child_count() == 0:
+		_show_toast("种子袋空了，去商店买点新种子吧！")
+		return
+	seed_picker.show()
+	seed_picker.reset_size()
+	_position_floating_card(seed_picker, screen_pos + Vector2(10, 10))
+
+
 func _on_plot_context_requested(plot_idx: int, screen_pos: Vector2) -> void:
 	if not FarmManager.is_viewing_own_farm():
 		return
+	seed_picker.hide()
 	var plots: Array = FarmManager.get_active_plots()
 	if plot_idx < 0 or plot_idx >= plots.size():
 		return

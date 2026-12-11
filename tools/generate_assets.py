@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Procedural SVG sprite (seed, withered, dry hazard, guard dog icon) and WAV audio asset generator for SoloFarm.
+Procedural SVG crop sprites and WAV audio asset generator for SoloFarm.
 """
 
 import math
@@ -57,40 +57,6 @@ def generate_active_svg_sprites():
   <path d="M64 82 C54 78 46 84 48 92 C58 92 63 87 64 82 Z" fill="#9E7E53" stroke="#4D371F" stroke-width="2"/>
 """
     )
-
-    # Dry plot overlay
-    write_svg(
-        os.path.join(SPRITES_CROPS, "hazard_dry.svg"), 160, 160,
-        """
-  <path d="M46 118 L58 112 L68 122 M94 114 L106 120 L114 112" stroke="#4D290E" stroke-width="2.5" fill="none" stroke-linecap="round" opacity="0.75"/>
-  <g transform="translate(42, 66)">
-    <circle cx="0" cy="0" r="14" fill="#FFF3D1" stroke="#E07A1F" stroke-width="2.2"/>
-    <path d="M0 -8 C5 -1 6 3 6 5 A6 6 0 1 1 -6 5 C-6 3 -5 -1 0 -8 Z" fill="#3DB2FF" stroke="#1565A8" stroke-width="1.6"/>
-    <line x1="-5" y1="6" x2="5" y2="-4" stroke="#E63946" stroke-width="2.4" stroke-linecap="round"/>
-  </g>
-"""
-    )
-
-    # Guard Dog icon (used in shop dog tab & dog food item)
-    dog_idle = """
-  <ellipse cx="60" cy="102" rx="34" ry="10" fill="#2A5E22" opacity="0.32"/>
-  <path d="M84 82 Q100 68 94 58" fill="none" stroke="#E59838" stroke-width="8" stroke-linecap="round"/>
-  <ellipse cx="64" cy="82" rx="22" ry="18" fill="#F2AA4C" stroke="#7A4811" stroke-width="2.8"/>
-  <ellipse cx="56" cy="86" rx="12" ry="12" fill="#FFF2D6"/>
-  <ellipse cx="46" cy="96" rx="7" ry="5" fill="#FFF2D6" stroke="#7A4811" stroke-width="2.2"/>
-  <ellipse cx="72" cy="96" rx="7" ry="5" fill="#FFF2D6" stroke="#7A4811" stroke-width="2.2"/>
-  <circle cx="52" cy="52" r="20" fill="#F2AA4C" stroke="#7A4811" stroke-width="2.8"/>
-  <polygon points="36,42 32,22 47,34" fill="#D9822B" stroke="#7A4811" stroke-width="2.5" stroke-linejoin="round"/>
-  <polygon points="68,42 72,22 57,34" fill="#D9822B" stroke="#7A4811" stroke-width="2.5" stroke-linejoin="round"/>
-  <ellipse cx="50" cy="59" rx="11" ry="8" fill="#FFF4DC"/>
-  <circle cx="44" cy="48" r="2.8" fill="#231815"/>
-  <circle cx="60" cy="48" r="2.8" fill="#231815"/>
-  <ellipse cx="50" cy="56" rx="4" ry="2.8" fill="#231815"/>
-  <path d="M46 62 Q50 66 54 62" fill="none" stroke="#231815" stroke-width="2" stroke-linecap="round"/>
-  <path d="M38 67 Q52 74 66 67" fill="none" stroke="#E63946" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="51" cy="72" r="3.5" fill="#FFD166" stroke="#8C5A00" stroke-width="1.2"/>
-"""
-    write_svg(os.path.join(SPRITES_WORLD, "guard_dog_idle.svg"), 120, 120, dog_idle)
 
 
 # ---------------------------------------------------------------------------

@@ -312,7 +312,7 @@ func _populate_items(target_grid: GridContainer) -> void:
 		icon.custom_minimum_size = Vector2(64, 64)
 		icon.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var tex_path := "res://assets/sprites/world/guard_dog_idle.svg" if item["type"] == "dog_food" else "res://assets/sprites/ui/guochao/fertilizer.webp"
+		var tex_path := "res://assets/sprites/ui/guochao/dog.webp" if item["type"] == "dog_food" else "res://assets/sprites/ui/guochao/fertilizer.webp"
 		icon.texture = UITheme.load_tex(tex_path)
 		hbox.add_child(icon)
 
@@ -370,7 +370,11 @@ func _populate_dog(target_grid: GridContainer) -> void:
 	icon.custom_minimum_size = Vector2(110, 110)
 	icon.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture = UITheme.load_tex("res://assets/sprites/world/guard_dog_idle.svg")
+	var portrait := AtlasTexture.new()
+	portrait.atlas = UITheme.load_tex(FarmWorld.DOG_IDLE_SHEET)
+	portrait.region = Rect2(Vector2.ZERO, FarmWorld.DOG_FRAME_SIZE)
+	portrait.filter_clip = true
+	icon.texture = portrait
 	hbox.add_child(icon)
 
 	var v := VBoxContainer.new()

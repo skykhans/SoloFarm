@@ -6,6 +6,7 @@ class_name FarmWorld
 
 signal plot_hovered(plot_index: int, screen_pos: Vector2)
 signal plot_context_requested(plot_index: int, screen_pos: Vector2)
+signal plot_seed_requested(plot_index: int, screen_pos: Vector2)
 signal mailbox_clicked
 signal dog_clicked
 
@@ -15,6 +16,8 @@ const GRID_ORIGIN := Vector2(535.0, 232.0)
 const STEP_X: float = 86.0
 const STEP_Y: float = 41.0
 const FARM_PLOT_SCENE: PackedScene = preload("res://scenes/farm/farm_plot.tscn")
+const DOG_IDLE_SHEET := "res://assets/sprites/anim/anim_dog_idle_sheet.png"
+const DOG_FRAME_SIZE := Vector2i(128, 128)
 const POPUP_POOL_SIZE: int = 12
 const GUEST_HOLD_SECONDS := 0.24
 const GUEST_TAP_RADIUS := 10.0
@@ -30,6 +33,7 @@ var _cloud_speeds: Array[float] = [12.0, 8.5]
 var _hovered_index: int = -1
 var _dragging_left: bool = false
 var _drag_visited: Dictionary = {}
+var _seed_press_plot := -1
 var _dog_alert_timer: float = 0.0
 var _prop_refresh_timer: float = 0.0
 var _track_dog_countdown: bool = false
@@ -155,13 +159,14 @@ func _init_popup_pool() -> void:
 
 func _setup_dog_frames() -> void:
 	var sf := SpriteFrames.new()
-	if sf.has_animation("default"):
-		sf.remove_animation("default")
+	sf.remove_animation("default")
 	SpriteSheetHelper.add_animation(
-		sf, "idle", "res://assets/sprites/anim/anim_dog_idle_sheet.png", 6, Vector2i(128, 128), 8.0, true
+		sf, "idle", DOG_IDLE_SHEET, 4, DOG_FRAME_SIZE, 4.0, true
 	)
+	for frame in sf.get_frame_count("idle"):
+		sf.set_frame("idle", frame, sf.get_frame_texture("idle", frame), [8.0, 0.6, 2.0, 2.0][frame])
 	SpriteSheetHelper.add_animation(
-		sf, "alert", "res://assets/sprites/anim/anim_dog_alert_sheet.png", 6, Vector2i(128, 128), 12.0, true
+		sf, "alert", "res://assets/sprites/anim/anim_dog_alert_sheet.png", 4, DOG_FRAME_SIZE, 7.0, true
 	)
 	dog_anim.sprite_frames = sf
 	dog_anim.play("idle")
@@ -312,6 +317,14 @@ func _refresh_dog_anim() -> void:
 
 func _input(event: InputEvent) -> void:
 	if _guest_hold_elapsed < 0.0:
+		if event is InputEventMouseButton:
+			var release := event as InputEventMouseButton
+			if release.button_index == MOUSE_BUTTON_LEFT and not release.pressed:
+				var pressed_plot := _seed_press_plot
+				_clear_plot_press()
+				if pressed_plot >= 0 and _pick_plot_at(_pointer_in_world(release.position)) == pressed_plot:
+					plot_seed_requested.emit(pressed_plot, release.position)
+					get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion:
 		_guest_pointer = _pointer_in_world((event as InputEventMouseMotion).position)
@@ -329,8 +342,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _guest_hold_elapsed >= 0.0:
-		_finish_guest_press(false)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_clear_plot_press()
+		if _guest_hold_elapsed >= 0.0:
+			_finish_guest_press(false)
 
 
 func _finish_guest_press(tapped: bool) -> void:
@@ -346,40 +361,59 @@ func _pointer_in_world(viewport_position: Vector2) -> Vector2:
 	return get_global_transform_with_canvas().affine_inverse() * viewport_position
 
 
+func _clear_plot_press() -> void:
+	_seed_press_plot = -1
+	_dragging_left = false
+	_drag_visited.clear()
+
+
+func _apply_plot_tool(plot_index: int) -> void:
+	_drag_visited[plot_index] = true
+	var result := FarmManager.interact_plot(plot_index)
+	if bool(result["ok"]):
+		_plots[plot_index].play_bounce()
+
+
+func plant_seed_at(plot_index: int, crop_id: String) -> void:
+	if FarmManager.plant_seed_at(plot_index, crop_id):
+		_plots[plot_index].play_bounce()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var mouse_pos := _pointer_in_world((event as InputEventMouseMotion).position)
 		var hit_idx: int = _pick_plot_at(mouse_pos)
 		_set_hovered_index(hit_idx)
+		if _seed_press_plot >= 0 and hit_idx >= 0 and hit_idx != _seed_press_plot:
+			var first_plot := _seed_press_plot
+			_seed_press_plot = -1
+			_dragging_left = true
+			if FarmManager.current_tool == GameData.ToolMode.SEED:
+				_apply_plot_tool(first_plot)
 		if _dragging_left and hit_idx >= 0 and not _drag_visited.has(hit_idx):
-			_drag_visited[hit_idx] = true
-			var res: Dictionary = FarmManager.interact_plot(hit_idx)
-			if bool(res.get("ok", false)):
-				_plots[hit_idx].play_bounce()
+			_apply_plot_tool(hit_idx)
 
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		var mouse_pos := _pointer_in_world(mb.position)
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
+				_clear_plot_press()
 				if guest.contains_point(mouse_pos):
 					_guest_hold_elapsed = 0.0
 					_guest_press_at = mouse_pos
 					_guest_pointer = mouse_pos
 					_guest_drag_offset = guest.position - mouse_pos
-					_dragging_left = false
-					_drag_visited.clear()
 					_set_hovered_index(-1)
 					get_viewport().set_input_as_handled()
 					return
 				var hit_idx: int = _pick_plot_at(mouse_pos)
 				if hit_idx >= 0:
-					_dragging_left = true
-					_drag_visited.clear()
-					_drag_visited[hit_idx] = true
-					var res: Dictionary = FarmManager.interact_plot(hit_idx)
-					if bool(res.get("ok", false)):
-						_plots[hit_idx].play_bounce()
+					if FarmManager.can_plant_plot(hit_idx):
+						_seed_press_plot = hit_idx
+					else:
+						_dragging_left = true
+						_apply_plot_tool(hit_idx)
 				elif _is_near_sprite(mouse_pos, mailbox_sprite.position, 44.0):
 					mailbox_clicked.emit()
 				elif _is_near_sprite(mouse_pos, dog_house.position, 58.0) or dog_status.get_rect().has_point(mouse_pos) or (dog_anim.visible and _is_near_sprite(mouse_pos, dog_anim.position, 48.0)):
@@ -389,10 +423,6 @@ func _unhandled_input(event: InputEvent) -> void:
 						AudioManager.play_sfx("dog")
 						_dog_alert_timer = 1.4
 						_refresh_dog_anim()
-			else:
-				_dragging_left = false
-				_drag_visited.clear()
-
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			var hit_idx2: int = _pick_plot_at(mouse_pos)
 			if hit_idx2 >= 0 and FarmManager.is_viewing_own_farm():
@@ -435,6 +465,7 @@ func _on_plot_updated(owner_id: String, idx: int) -> void:
 
 func _on_farm_switched(_owner_id: String) -> void:
 	_finish_guest_press(false)
+	_clear_plot_press()
 	_pickup_plot = -1
 	refresh_all_plots()
 	_refresh_world_props()

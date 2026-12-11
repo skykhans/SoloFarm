@@ -64,4 +64,5 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.friends_dialog.visible = false
 				hud.info_dialog.visible = false
 				hud.plot_popover.visible = false
+				hud.seed_picker.hide()
 				hud.tray_panel.visible = false

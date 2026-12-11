@@ -21,7 +21,7 @@ const WET_SOIL_COLOR := Color(0.81, 0.77, 0.73)
 const HARVEST_BADGE := preload("res://assets/sprites/ui/guochao/harvest.webp")
 const STEAL_BADGE := preload("res://assets/sprites/ui/guochao/harvest_all.webp")
 const SHOVEL_BADGE := preload("res://assets/sprites/ui/guochao/shovel.webp")
-const HAZARD_DRY_TEX := preload("res://assets/sprites/crops/hazard_dry.svg")
+const HAZARD_DRY_TEX := preload("res://assets/sprites/crops/hazard_dry.png")
 
 var plot_index: int = 0
 var _hovered: bool = false
@@ -42,7 +42,6 @@ var _bounce_tween: Tween = null
 
 func _ready() -> void:
 	crop_sprite.scale = TILE_SCALE
-	dry_sprite.scale = TILE_SCALE
 	weed_anim.scale = Vector2(0.92, 0.92)
 	bug_anim.scale = Vector2(0.62, 0.62)
 	mature_sparkle_anim.scale = Vector2(0.95, 0.95)

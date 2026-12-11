@@ -504,6 +504,19 @@ func is_friend_dog_active(friend_id: String) -> bool:
 # ---------------------------------------------------------------------------
 # Plot Interactions (Own Farm & Friend Farm)
 # ---------------------------------------------------------------------------
+func can_plant_plot(plot_index: int) -> bool:
+	if not is_viewing_own_farm() or plot_index < 0 or plot_index >= player_plots.size():
+		return false
+	var plot: Dictionary = player_plots[plot_index]
+	return bool(plot["unlocked"]) and String(plot["crop_id"]).is_empty()
+
+
+func plant_seed_at(plot_index: int, crop_id: String) -> bool:
+	if not can_plant_plot(plot_index):
+		return false
+	return bool(_plant_seed_own(plot_index, player_plots[plot_index], crop_id)["ok"])
+
+
 func interact_plot(plot_index: int) -> Dictionary:
 	var plots: Array = get_active_plots()
 	if plot_index < 0 or plot_index >= plots.size():
@@ -535,11 +548,6 @@ func _interact_own_plot(idx: int, plot: Dictionary) -> Dictionary:
 					return _water_own(idx, plot)
 			if bool(plot["withered"]):
 				return _shovel_own(idx, plot)
-			if cid.is_empty():
-				if get_total_seeds() > 0:
-					toast_requested.emit("请先在底部选择种子，或点击空白土地使用播种工具！", "info")
-				else:
-					toast_requested.emit("种子袋空了，去商店买点新种子吧！", "info")
 			return {"ok": false}
 
 		GameData.ToolMode.SEED:

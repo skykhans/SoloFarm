@@ -270,6 +270,15 @@ text = "升级土地"
 layout_mode = 2
 text = "取消"
 
+[node name="SeedPicker" type="PanelContainer" parent="."]
+visible = false
+
+[node name="Seeds" type="GridContainer" parent="SeedPicker"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 5
+
 [node name="ToastPanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 5
