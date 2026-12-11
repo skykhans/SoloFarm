@@ -488,21 +488,6 @@ static func get_soil_tier(tier: int) -> Dictionary:
 	return SOIL_TIERS.get(tier, SOIL_TIERS[0])
 
 
-static func get_soil_texture_path(unlocked: bool, tier: int, watered: bool) -> String:
-	if not unlocked:
-		return "res://assets/sprites/soil/soil_locked.svg"
-	var key := "normal"
-	match tier:
-		1:
-			key = "red"
-		2:
-			key = "black"
-		3:
-			key = "gold"
-	var suffix := "_wet" if watered else ""
-	return "res://assets/sprites/soil/soil_%s%s.svg" % [key, suffix]
-
-
 static func get_crop_texture_path(crop_id: String, stage: int) -> String:
 	match stage:
 		STAGE_SEED:

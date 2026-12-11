@@ -168,7 +168,7 @@ func _populate_items() -> void:
 		icon.custom_minimum_size = Vector2(64, 64)
 		icon.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var tex_path := "res://assets/sprites/world/guard_dog_idle.svg" if item["type"] == "dog_food" else "res://assets/sprites/ui/tool_fert.svg"
+		var tex_path := "res://assets/sprites/world/guard_dog_idle.svg" if item["type"] == "dog_food" else "res://assets/sprites/ui/guochao/fertilizer.webp"
 		icon.texture = UITheme.load_tex(tex_path)
 		hbox.add_child(icon)
 
@@ -264,11 +264,5 @@ func _populate_dog() -> void:
 func _make_card_container() -> PanelContainer:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sb := UITheme.make_panel_style(UITheme.COL_CARD, Color(0.76, 0.62, 0.44), 12, 2)
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
-	sb.shadow_size = 2
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", UITheme.make_card_style())
 	return p

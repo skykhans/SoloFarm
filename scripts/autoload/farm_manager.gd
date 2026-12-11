@@ -1220,6 +1220,32 @@ func set_time_scale(scale_val: float) -> void:
 	state_changed.emit()
 
 
+func apply_zhuge_blessing(bonus_seconds: float = 5.0) -> void:
+	if not is_viewing_own_farm():
+		return
+	var affected: int = 0
+	for i in range(player_plots.size()):
+		var p: Dictionary = player_plots[i]
+		if not bool(p["unlocked"]) or String(p["crop_id"]).is_empty() or bool(p["withered"]):
+			continue
+		if get_plot_stage(p) == GameData.STAGE_MATURE:
+			continue
+		var need: float = get_effective_grow_seconds(p)
+		p["elapsed_grow"] = minf(need, float(p["elapsed_grow"]) + bonus_seconds)
+		if float(p["elapsed_grow"]) >= need:
+			_finalize_maturity(p)
+		affected += 1
+		plot_updated.emit(PLAYER_OWNER, i)
+	if affected > 0:
+		AudioManager.play_sfx("fert")
+		toast_requested.emit("诸葛亮借东风！%d 块作物加速生长 +%ds！" % [affected, int(bonus_seconds)], "success")
+	else:
+		gold += 10
+		AudioManager.play_sfx("coin")
+		toast_requested.emit("孔明清风赐福！获得 +10 金币！", "success")
+	state_changed.emit()
+
+
 # ---------------------------------------------------------------------------
 # Save / Load & Offline Progression
 # ---------------------------------------------------------------------------

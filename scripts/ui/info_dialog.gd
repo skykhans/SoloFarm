@@ -267,11 +267,5 @@ func _build_settings() -> void:
 
 func _make_card() -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := UITheme.make_panel_style(UITheme.COL_CARD, Color(0.76, 0.62, 0.44), 12, 2)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
-	sb.shadow_size = 2
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", UITheme.make_card_style())
 	return p

@@ -1,8 +1,8 @@
 extends Node2D
 class_name FarmWorld
 
-## Renders and coordinates the 18 isometric farmland plots, world props,
-## sequence-frame GuardDog & Butterflies, sequence-frame VFX bursts, and hover hit-testing.
+## Renders and coordinates the 18 isometric farmland plots, painted Guochao courtyard,
+## sequence-frame GuardDog, Butterflies, random right-side Zhuge Liang cameo, and VFX.
 
 signal plot_hovered(plot_index: int, screen_pos: Vector2)
 signal plot_context_requested(plot_index: int, screen_pos: Vector2)
@@ -11,7 +11,7 @@ signal dog_clicked
 
 const GRID_COLS: int = 6
 const GRID_ROWS: int = 3
-const GRID_ORIGIN := Vector2(558.0, 230.0)
+const GRID_ORIGIN := Vector2(535.0, 232.0)
 const STEP_X: float = 86.0
 const STEP_Y: float = 41.0
 const FARM_PLOT_SCENE: PackedScene = preload("res://scenes/farm/farm_plot.tscn")
@@ -20,23 +20,37 @@ var _plots: Array[FarmPlot] = []
 var _hovered_index: int = -1
 var _dragging_left: bool = false
 var _drag_visited: Dictionary = {}
+var _cloud_speeds: Array[float] = [12.0, 8.5]
 var _dog_alert_timer: float = 0.0
 var _prop_refresh_timer: float = 0.0
 var _ambient_time: float = 0.0
 var _butterflies: Array[Dictionary] = []
 
+# Zhuge Liang random right-side cameo state
+var _zhuge_active: bool = false
+var _zhuge_next_spawn_timer: float = 2.0
+var _zhuge_stay_timer: float = 0.0
+var _zhuge_blessed_this_visit: bool = false
+var _zhuge_rng := RandomNumberGenerator.new()
+
 @onready var plots_root: Node2D = $PlotsRoot
 @onready var butterflies_root: Node2D = $Butterflies
 @onready var popups_root: Node2D = $PopupsRoot
+@onready var cloud_1: Sprite2D = $Clouds/Cloud1
+@onready var cloud_2: Sprite2D = $Clouds/Cloud2
 @onready var dog_anim: AnimatedSprite2D = $Props/GuardDog
 @onready var dog_house: Sprite2D = $Props/Doghouse
 @onready var dog_status_label: Label = $Props/DogStatusLabel
 @onready var mailbox_sprite: Sprite2D = $Props/Mailbox
 @onready var scarecrow_sprite: Sprite2D = $Props/Scarecrow
+@onready var zhuge_root: Node2D = $ZhugeLiang
+@onready var zhuge_anim: AnimatedSprite2D = $ZhugeLiang/Anim
 
 
 func _ready() -> void:
+	_zhuge_rng.randomize()
 	_setup_dog_frames()
+	_setup_zhuge_frames()
 	_spawn_butterflies()
 	_build_plots()
 	FarmManager.plot_updated.connect(_on_plot_updated)
@@ -60,6 +74,14 @@ func _process(delta: float) -> void:
 		_prop_refresh_timer = 0.0
 		_refresh_world_props()
 
+	# Drift clouds smoothly across sky
+	var clouds: Array[Sprite2D] = [cloud_1, cloud_2]
+	for i in range(clouds.size()):
+		var c: Sprite2D = clouds[i]
+		c.position.x += _cloud_speeds[i] * delta
+		if c.position.x > 1480.0:
+			c.position.x = -220.0
+
 	scarecrow_sprite.rotation = sin(_ambient_time * 1.4) * 0.025
 
 	# Drift animated-wing butterflies gently over the meadow
@@ -79,7 +101,8 @@ func _process(delta: float) -> void:
 		if _dog_alert_timer <= 0.0:
 			_refresh_dog_anim()
 
-	# Update hover if UI doesn't cover mouse
+	_update_zhuge_cameo(delta)
+
 	if get_viewport().gui_get_hovered_control() != null:
 		_set_hovered_index(-1)
 
@@ -96,6 +119,80 @@ func _setup_dog_frames() -> void:
 	)
 	dog_anim.sprite_frames = sf
 	dog_anim.play("idle")
+
+
+func _setup_zhuge_frames() -> void:
+	var sf := SpriteSheetHelper.build_sprite_frames(
+		"res://assets/sprites/anim/zhuge_skill_sheet.png", 10, Vector2i(200, 240), 9.5, false, "default"
+	)
+	zhuge_anim.sprite_frames = sf
+	zhuge_anim.animation_finished.connect(_on_zhuge_skill_finished)
+	zhuge_root.visible = false
+
+
+func _update_zhuge_cameo(delta: float) -> void:
+	if _zhuge_active:
+		_zhuge_stay_timer -= delta
+		if _zhuge_stay_timer <= 0.0:
+			_hide_zhuge()
+	else:
+		_zhuge_next_spawn_timer -= delta
+		if _zhuge_next_spawn_timer <= 0.0:
+			_spawn_zhuge_right()
+
+
+func _spawn_zhuge_right() -> void:
+	_zhuge_active = true
+	_zhuge_blessed_this_visit = false
+	_zhuge_stay_timer = 5.5
+	var rx: float = _zhuge_rng.randf_range(1035.0, 1095.0)
+	var ry: float = _zhuge_rng.randf_range(390.0, 495.0)
+	zhuge_root.position = Vector2(rx, ry)
+	zhuge_root.visible = true
+	zhuge_root.modulate.a = 0.0
+	zhuge_root.scale = Vector2(0.75, 0.75)
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(zhuge_root, "modulate:a", 1.0, 0.3)
+	tw.tween_property(zhuge_root, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	zhuge_anim.frame = 0
+	zhuge_anim.play("default")
+
+
+func _on_zhuge_skill_finished() -> void:
+	# Hold final poised frame briefly, or replay once if still staying
+	if _zhuge_active and _zhuge_stay_timer > 1.8:
+		zhuge_anim.frame = 0
+		zhuge_anim.play("default")
+
+
+func _hide_zhuge() -> void:
+	_zhuge_active = false
+	_zhuge_next_spawn_timer = _zhuge_rng.randf_range(12.0, 24.0)
+	var tw := create_tween()
+	tw.tween_property(zhuge_root, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(func():
+		if not _zhuge_active:
+			zhuge_root.visible = false
+			zhuge_anim.stop()
+	)
+
+
+func _on_zhuge_clicked() -> void:
+	if not _zhuge_active:
+		return
+	if _zhuge_blessed_this_visit:
+		AudioManager.play_sfx("click")
+		_spawn_floating_text(zhuge_root.position + Vector2(0, -82), "静观天象中...", Color(0.78, 0.95, 1.0))
+		return
+	_zhuge_blessed_this_visit = true
+	zhuge_anim.frame = 0
+	zhuge_anim.play("default")
+	FarmManager.apply_zhuge_blessing(5.0)
+	SpriteSheetHelper.spawn_oneshot_vfx(popups_root, "fert", zhuge_root.position + Vector2(-42, -16), Vector2(1.0, 1.0), 34)
+	_spawn_floating_text(zhuge_root.position + Vector2(0, -86), "孔明借东风！+5s", Color(0.55, 0.96, 1.0))
 
 
 func _spawn_butterflies() -> void:
@@ -213,6 +310,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					var res: Dictionary = FarmManager.interact_plot(hit_idx)
 					if bool(res.get("ok", false)):
 						_plots[hit_idx].play_bounce()
+				elif _zhuge_active and _is_near_sprite(mouse_pos, zhuge_root.position, 64.0):
+					_on_zhuge_clicked()
 				elif _is_near_sprite(mouse_pos, mailbox_sprite.position, 44.0):
 					mailbox_clicked.emit()
 				elif _is_near_sprite(mouse_pos, dog_house.position, 58.0) or (dog_anim.visible and _is_near_sprite(mouse_pos, dog_anim.position, 48.0)):

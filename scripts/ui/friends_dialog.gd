@@ -55,31 +55,27 @@ func _rebuild() -> void:
 
 		var card := PanelContainer.new()
 		var is_current: bool = (FarmManager.viewing_owner_id == fid)
-		var border_col := UITheme.COL_GOLD if is_current else Color(0.76, 0.62, 0.44)
-		var sb := UITheme.make_panel_style(UITheme.COL_CARD, border_col, 12, 3 if is_current else 2)
-		sb.content_margin_left = 14
-		sb.content_margin_right = 14
-		sb.content_margin_top = 10
-		sb.content_margin_bottom = 10
-		sb.shadow_size = 2
-		card.add_theme_stylebox_override("panel", sb)
+		var card_sb := UITheme.make_card_style()
+		if is_current:
+			card_sb.modulate_color = Color(1.06, 1.0, 0.88)
+		card.add_theme_stylebox_override("panel", card_sb)
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 14)
 		card.add_child(hbox)
 
-		var avatar := ColorRect.new()
-		avatar.custom_minimum_size = Vector2(54, 54)
-		avatar.color = profile["avatar_color"]
-		var av_lbl := Label.new()
-		av_lbl.text = String(profile["name"]).substr(0, 1)
-		av_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-		av_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		av_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		av_lbl.add_theme_font_size_override("font_size", 24)
-		av_lbl.add_theme_color_override("font_color", Color.WHITE)
-		avatar.add_child(av_lbl)
-		hbox.add_child(avatar)
+		var avatar_box := PanelContainer.new()
+		avatar_box.custom_minimum_size = Vector2(62, 62)
+		avatar_box.add_theme_stylebox_override(
+			"panel",
+			UITheme.make_texture_style(UITheme.TEX_SLOT_ACTIVE if stealable > 0 else UITheme.TEX_SLOT_IDLE, 8, 8, 8, 8, 5, 5)
+		)
+		var avatar_tex := TextureRect.new()
+		avatar_tex.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+		avatar_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		avatar_tex.texture = UITheme.load_tex("res://assets/sprites/ui/avatar_%s.svg" % fid)
+		avatar_box.add_child(avatar_tex)
+		hbox.add_child(avatar_box)
 
 		var info_v := VBoxContainer.new()
 		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL

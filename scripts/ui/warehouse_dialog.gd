@@ -63,13 +63,7 @@ func _rebuild() -> void:
 
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var sb := UITheme.make_panel_style(UITheme.COL_CARD, Color(0.76, 0.62, 0.44), 12, 2)
-		sb.content_margin_left = 12
-		sb.content_margin_right = 12
-		sb.content_margin_top = 10
-		sb.content_margin_bottom = 10
-		sb.shadow_size = 2
-		card.add_theme_stylebox_override("panel", sb)
+		card.add_theme_stylebox_override("panel", UITheme.make_card_style())
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 10)

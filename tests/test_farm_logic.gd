@@ -77,12 +77,16 @@ func _initialize() -> void:
 		["res://assets/sprites/anim/anim_weed_sheet.png", 6, Vector2i(128, 128)],
 		["res://assets/sprites/anim/anim_mature_sparkle_sheet.png", 8, Vector2i(128, 128)],
 		["res://assets/sprites/anim/anim_butterfly_sheet.png", 6, Vector2i(96, 96)],
+		["res://assets/sprites/anim/zhuge_skill_sheet.png", 10, Vector2i(200, 240)],
 	]
 	for item in loop_checks:
 		var sf_loop: SpriteFrames = SpriteSheetHelper.build_sprite_frames(
 			String(item[0]), int(item[1]), item[2] as Vector2i, 10.0, true
 		)
 		assert(sf_loop.get_frame_count("default") == int(item[1]), "Anim frame count mismatch for " + String(item[0]))
+
+	# Test Zhuge Liang blessing helper
+	farm_mgr.apply_zhuge_blessing(5.0)
 
 	# Verify all UI dialogs open and rebuild cleanly
 	var hud: Node = main_inst.get_node("HUD")

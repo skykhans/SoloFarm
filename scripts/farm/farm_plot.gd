@@ -1,20 +1,30 @@
 extends Node2D
 class_name FarmPlot
 
-## Visual representation of a single farmland plot (isometric diamond tile,
+## Visual representation of a single farmland plot (painted soil,
 ## soil tier, crop stage sprite, sequence-frame hazard & sparkle overlays, and ready badge).
 
 const TILE_SCALE := Vector2(0.84, 0.84)
-const DIAMOND_HW: float = 81.0
-const DIAMOND_HH: float = 39.0
+const DIAMOND_HW: float = 64.0
+const DIAMOND_HH: float = 33.0
+const CULTIVATED_SOIL = [
+	preload("res://assets/sprites/soil/soil_normal_painted.webp"),
+	preload("res://assets/sprites/soil/soil_red_painted.webp"),
+	preload("res://assets/sprites/soil/soil_black_painted.webp"),
+	preload("res://assets/sprites/soil/soil_gold_painted.webp"),
+]
+const FALLOW_SOIL = [
+	preload("res://assets/sprites/soil/soil_fallow_painted.webp"),
+	preload("res://assets/sprites/soil/soil_fallow_b_painted.webp"),
+]
+const WET_SOIL_COLOR := Color(0.81, 0.77, 0.73)
 
 var plot_index: int = 0
 var _hovered: bool = false
-var _last_soil_path: String = ""
+var _soil_color := Color.WHITE
 var _last_crop_path: String = ""
 
 @onready var soil_sprite: Sprite2D = $SoilSprite
-@onready var hover_poly: Polygon2D = $HoverPoly
 @onready var crop_sprite: Sprite2D = $CropSprite
 @onready var weed_anim: AnimatedSprite2D = $WeedAnim
 @onready var bug_anim: AnimatedSprite2D = $BugAnim
@@ -25,8 +35,6 @@ var _last_crop_path: String = ""
 
 
 func _ready() -> void:
-	hover_poly.visible = false
-	soil_sprite.scale = TILE_SCALE
 	crop_sprite.scale = TILE_SCALE
 	dry_sprite.scale = TILE_SCALE
 	weed_anim.scale = Vector2(0.92, 0.92)
@@ -62,7 +70,11 @@ func set_hovered(hovered: bool) -> void:
 	if _hovered == hovered:
 		return
 	_hovered = hovered
-	hover_poly.visible = hovered
+	_update_soil_color()
+
+
+func _update_soil_color() -> void:
+	soil_sprite.self_modulate = _soil_color * Color(0.87, 0.85, 0.80) if _hovered else _soil_color
 
 
 func refresh(plot_data: Dictionary, is_own: bool) -> void:
@@ -72,11 +84,9 @@ func refresh(plot_data: Dictionary, is_own: bool) -> void:
 	var cid: String = String(plot_data.get("crop_id", ""))
 	var stage: int = FarmManager.get_plot_stage(plot_data)
 
-	var soil_path: String = GameData.get_soil_texture_path(unlocked, tier, watered)
-	if soil_path != _last_soil_path:
-		_last_soil_path = soil_path
-		if ResourceLoader.exists(soil_path):
-			soil_sprite.texture = load(soil_path)
+	soil_sprite.texture = CULTIVATED_SOIL[tier] if unlocked else FALLOW_SOIL[plot_index % FALLOW_SOIL.size()]
+	_soil_color = WET_SOIL_COLOR if unlocked and watered else Color.WHITE
+	_update_soil_color()
 
 	if not unlocked:
 		crop_sprite.visible = false
@@ -84,14 +94,7 @@ func refresh(plot_data: Dictionary, is_own: bool) -> void:
 		_set_loop_anim(bug_anim, false)
 		_set_loop_anim(mature_sparkle_anim, false)
 		dry_sprite.visible = false
-		if is_own:
-			var rule: Dictionary = GameData.PLOT_UNLOCK_RULES.get(plot_index, {"level": 1, "cost": 200})
-			status_badge.position.y = -9.0
-			status_label.text = "Lv.%d · %d金" % [int(rule["level"]), int(rule["cost"])]
-			status_badge.modulate = Color(0.88, 0.92, 0.76, 0.91)
-			status_badge.visible = true
-		else:
-			status_badge.visible = false
+		status_badge.visible = false
 		return
 
 	if cid.is_empty():
@@ -115,7 +118,6 @@ func refresh(plot_data: Dictionary, is_own: bool) -> void:
 	_set_loop_anim(bug_anim, bool(plot_data.get("has_bug", false)) and not withered)
 	dry_sprite.visible = (not watered) and (not withered) and (stage != GameData.STAGE_MATURE)
 
-	status_badge.position.y = -96.0
 	var is_mature: bool = (stage == GameData.STAGE_MATURE)
 	if is_mature:
 		if is_own:

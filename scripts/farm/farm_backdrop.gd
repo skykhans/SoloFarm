@@ -1,15 +1,13 @@
 extends Node2D
 
-const LANDSCAPE := preload("res://assets/sprites/world/jiangnan_farm.webp")
-
-
-func _ready() -> void:
-	get_viewport().size_changed.connect(queue_redraw)
-
+## Draws wide rice-paper & meadow padding around the painted Jiangnan backdrop
+## so ultrawide aspect="expand" viewports never show blank borders.
 
 func _draw() -> void:
-	var viewport_size := get_viewport_rect().size
-	var image_size := LANDSCAPE.get_size()
-	var cover_scale := maxf(viewport_size.x / image_size.x, viewport_size.y / image_size.y)
-	var size := image_size * cover_scale
-	draw_texture_rect(LANDSCAPE, Rect2((Vector2(1280, 720) - size) * 0.5, size), false)
+	var left: float = -700.0
+	var right: float = 2000.0
+	var width: float = right - left
+
+	# Warm rice-paper sky & sunlit meadow base matching jiangnan_farm.webp edges
+	draw_rect(Rect2(left, -400.0, width, 620.0), Color(0.95, 0.89, 0.74))
+	draw_rect(Rect2(left, 220.0, width, 740.0), Color(0.67, 0.68, 0.42))
