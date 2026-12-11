@@ -224,8 +224,16 @@ static func _add_strip(frames: SpriteFrames, name: StringName, sheet: Texture2D,
 
 static func add_grab_animation(id: String, frames: SpriteFrames) -> void:
 	if not frames.has_animation(&"grabbed"):
-		var sheet := load(GRAB_SHEET_PATH) as Texture2D
+		var sheet := SpriteSheetHelper.load_sheet_texture(GRAB_SHEET_PATH)
 		_add_strip(frames, &"grabbed", sheet, _guest_col(id), GRAB_ROWS, 10.0)
+
+
+## Sheets that are loaded lazily on first use; warmed up in the background at startup.
+static func lazy_sheet_paths() -> Array[String]:
+	return [
+		MOTION_EFFECTS_PATH, FLASH_SHEET_PATH, EFFECT_SHEET_PATH, GUEST_SHEET_PATH,
+		COMMAND_ICONS_PATH, SKILL_SHEET_PATH, GRAB_SHEET_PATH,
+	]
 
 
 static func motion_scale(id: String, action: StringName) -> float:

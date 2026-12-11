@@ -63,6 +63,9 @@ var _save_dirty: bool = false
 var _friend_steal_dirty: bool = true
 var _cached_total_steal: int = 0
 var _last_saved_unix: float = 0.0
+var _window_focused: bool = true
+
+const BACKGROUND_FPS: int = 15
 
 
 func _ready() -> void:
@@ -100,6 +103,10 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_window_focused = what == NOTIFICATION_APPLICATION_FOCUS_IN
+		if DisplayServer.get_name() != "headless":
+			_apply_fps_cap()
 	if (what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED) and _save_dirty:
 		save_game()
 
@@ -1300,7 +1307,7 @@ func apply_display_settings() -> void:
 		return
 	var vs_mode := DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED
 	DisplayServer.window_set_vsync_mode(vs_mode)
-	Engine.max_fps = 0
+	_apply_fps_cap()
 	if display_mode == "fullscreen":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 		return
@@ -1322,6 +1329,19 @@ func apply_display_settings() -> void:
 		DisplayServer.window_set_size(target_size)
 		if usable.size.x > 0 and usable.size.y > 0:
 			DisplayServer.window_set_position(usable.position + (usable.size - target_size) / 2)
+
+
+## Uncapped rendering pins the GPU/CPU at 100%, causing uneven frame pacing,
+## thermal throttling and a sluggish desktop. Cap to the monitor refresh rate
+## (no visible benefit beyond it) and throttle hard while the window is unfocused.
+func _apply_fps_cap() -> void:
+	if not _window_focused:
+		Engine.max_fps = BACKGROUND_FPS
+	elif vsync_enabled:
+		Engine.max_fps = 0
+	else:
+		var refresh: float = DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
+		Engine.max_fps = clampi(roundi(refresh), 60, 240) if refresh > 0.0 else 120
 
 
 func select_guest(id: String) -> void:

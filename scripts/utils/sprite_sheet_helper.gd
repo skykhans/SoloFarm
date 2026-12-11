@@ -20,6 +20,37 @@ const VFX_POOL_MAX: int = 20
 static var _frames_cache: Dictionary = {}
 static var _texture_cache: Dictionary = {}
 static var _vfx_pools: Dictionary = {}
+static var _pending_loads: Dictionary = {}
+
+
+## Starts background-thread loading so textures are decoded before first use,
+## avoiding main-thread hitches (large sheets take 10-25 ms to decode).
+static func warmup_async(paths: Array) -> void:
+	for p in paths:
+		var path := String(p)
+		if path.is_empty() or _texture_cache.has(path) or _pending_loads.has(path):
+			continue
+		if not ResourceLoader.exists(path):
+			continue
+		if ResourceLoader.load_threaded_request(path, "Texture2D", true) == OK:
+			_pending_loads[path] = true
+
+
+## Moves finished background loads into the cache without blocking.
+## Returns how many loads are still pending.
+static func poll_warmup() -> int:
+	if _pending_loads.is_empty():
+		return 0
+	for path: String in _pending_loads.keys():
+		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			var tex := ResourceLoader.load_threaded_get(path) as Texture2D
+			if tex != null:
+				_texture_cache[path] = tex
+			_pending_loads.erase(path)
+		elif status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_pending_loads.erase(path)
+	return _pending_loads.size()
 
 
 static func load_sheet_texture(path: String) -> Texture2D:
@@ -27,7 +58,11 @@ static func load_sheet_texture(path: String) -> Texture2D:
 		return _texture_cache[path] as Texture2D
 
 	var tex: Texture2D = null
-	if ResourceLoader.exists(path):
+	if _pending_loads.has(path):
+		# Needed now: wait for the in-flight background load instead of decoding twice.
+		_pending_loads.erase(path)
+		tex = ResourceLoader.load_threaded_get(path) as Texture2D
+	if tex == null and ResourceLoader.exists(path):
 		tex = load(path) as Texture2D
 	if tex == null:
 		var abs_path: String = ProjectSettings.globalize_path(path)

@@ -2,7 +2,38 @@ extends Node
 
 ## Main root controller uniting FarmWorld and HUD, plus keyboard shortcuts.
 
+const LOOP_ANIM_SHEETS: Array[String] = [
+	"res://assets/sprites/anim/anim_weed_sheet.png",
+	"res://assets/sprites/anim/anim_bug_sheet.png",
+	"res://assets/sprites/anim/anim_mature_sparkle_sheet.png",
+]
+
 @onready var hud: HUDController = $HUD
+
+
+func _ready() -> void:
+	# Decode every lazily-used texture on worker threads so the first harvest,
+	# step dust, skill cast or crop stage change never stalls a frame.
+	SpriteSheetHelper.warmup_async(_collect_warmup_paths())
+
+
+func _process(_delta: float) -> void:
+	if SpriteSheetHelper.poll_warmup() == 0:
+		set_process(false)
+
+
+func _collect_warmup_paths() -> Array[String]:
+	var paths: Array[String] = []
+	for stage in [GameData.STAGE_SEED, GameData.STAGE_SPROUT, GameData.STAGE_GROWING, GameData.STAGE_WITHERED]:
+		paths.append(GameData.get_crop_texture_path("", stage))
+	for cid in GameData.CROP_ORDER:
+		paths.append(GameData.get_crop_texture_path(cid, GameData.STAGE_FLOWERING))
+		paths.append(GameData.get_crop_texture_path(cid, GameData.STAGE_MATURE))
+	paths.append_array(LOOP_ANIM_SHEETS)
+	for spec: Dictionary in SpriteSheetHelper.VFX_SPECS.values():
+		paths.append(String(spec["path"]))
+	paths.append_array(FarmGuestArt.lazy_sheet_paths())
+	return paths
 
 
 func _unhandled_input(event: InputEvent) -> void:

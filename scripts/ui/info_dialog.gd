@@ -330,7 +330,7 @@ func _build_settings(target: VBoxContainer) -> void:
 	vs_row.add_theme_constant_override("separation", 10)
 	dv.add_child(vs_row)
 	var vs_btn := Button.new()
-	vs_btn.text = "垂直同步(VSync)：开启 (锁定刷新率)" if FarmManager.vsync_enabled else "垂直同步(VSync)：关闭 (高帧率 >=120FPS)"
+	vs_btn.text = "垂直同步(VSync)：开启 (锁定刷新率)" if FarmManager.vsync_enabled else "垂直同步(VSync)：关闭 (按显示器刷新率限帧)"
 	UITheme.style_button(vs_btn, UITheme.COL_WOOD_MID if FarmManager.vsync_enabled else UITheme.COL_GREEN)
 	vs_btn.pressed.connect(func():
 		AudioManager.play_sfx("click")
