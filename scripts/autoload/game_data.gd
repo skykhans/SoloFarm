@@ -497,7 +497,7 @@ static func get_crop_texture_path(crop_id: String, stage: int) -> String:
 		STAGE_GROWING:
 			return "res://assets/sprites/crops/stage_growing_painted.webp"
 		STAGE_FLOWERING:
-			return "res://assets/sprites/crops/crop_%s_flowering.svg" % crop_id
+			return "res://assets/sprites/crops/crop_%s_flowering_painted.webp" % crop_id
 		STAGE_MATURE:
 			return "res://assets/sprites/crops/crop_%s_mature_painted.webp" % crop_id
 		_:

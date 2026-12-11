@@ -20,6 +20,10 @@ var _confirm_reset: bool = false
 
 func _ready() -> void:
 	UITheme.style_modal_shell(panel, title_label, close_btn)
+	UITheme.set_button_icon(tasks_tab, "tasks", "每日任务")
+	UITheme.set_button_icon(almanac_tab, "almanac", "作物图鉴")
+	UITheme.set_button_icon(logs_tab, "logs", "消息动态")
+	UITheme.set_button_icon(settings_tab, "settings", "设置与帮助")
 	close_btn.pressed.connect(_close)
 	tasks_tab.pressed.connect(func(): _switch("tasks"))
 	almanac_tab.pressed.connect(func(): _switch("almanac"))
@@ -60,9 +64,7 @@ func _rebuild() -> void:
 	UITheme.style_button(logs_tab, UITheme.COL_GREEN if _active_tab == "logs" else UITheme.COL_WOOD_MID)
 	UITheme.style_button(settings_tab, UITheme.COL_GREEN if _active_tab == "settings" else UITheme.COL_WOOD_MID)
 
-	for c in content_vbox.get_children():
-		content_vbox.remove_child(c)
-		c.queue_free()
+	UITheme.clear_children(content_vbox)
 
 	match _active_tab:
 		"tasks":
@@ -86,7 +88,7 @@ func _build_tasks() -> void:
 		var target: int = int(t["target"])
 		var claimed: bool = bool(FarmManager.task_claimed.get(tid, false))
 
-		var card := _make_card()
+		var card := UITheme.make_card()
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		card.add_child(h)
@@ -136,8 +138,7 @@ func _build_almanac() -> void:
 	for cid in GameData.CROP_ORDER:
 		var crop: Dictionary = GameData.get_crop(cid)
 		var total_harvested: int = int(FarmManager.almanac_counts.get(cid, 0))
-		var card := _make_card()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var card := UITheme.make_card(true)
 
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
@@ -170,7 +171,7 @@ func _build_logs() -> void:
 		content_vbox.add_child(UITheme.make_label("暂无农场动态。", 14, UITheme.COL_TEXT_MUTED))
 		return
 	for entry in FarmManager.logs:
-		var card := _make_card()
+		var card := UITheme.make_card()
 		var txt := "[%s]  %s" % [entry.get("time", ""), entry.get("msg", "")]
 		var lbl := UITheme.make_label(txt, 14, UITheme.COL_TEXT_DARK)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -179,7 +180,7 @@ func _build_logs() -> void:
 
 
 func _build_settings() -> void:
-	var guide_card := _make_card()
+	var guide_card := UITheme.make_card()
 	var gv := VBoxContainer.new()
 	guide_card.add_child(gv)
 	gv.add_child(UITheme.make_label("操作指南（参考经典QQ农场）", 17, UITheme.COL_WOOD_DARK))
@@ -194,13 +195,13 @@ func _build_settings() -> void:
 	gv.add_child(guide_lbl)
 	content_vbox.add_child(guide_card)
 
-	var audio_card := _make_card()
+	var audio_speed_card := UITheme.make_card()
 	var ah := HBoxContainer.new()
-	ah.add_theme_constant_override("separation", 12)
-	audio_card.add_child(ah)
+	ah.add_theme_constant_override("separation", 10)
+	audio_speed_card.add_child(ah)
 
 	var bgm_btn := Button.new()
-	bgm_btn.text = "背景音乐：开启" if AudioManager.bgm_enabled else "背景音乐：关闭"
+	bgm_btn.text = "音乐：开" if AudioManager.bgm_enabled else "音乐：关"
 	UITheme.style_button(bgm_btn, UITheme.COL_GREEN if AudioManager.bgm_enabled else Color(0.55, 0.52, 0.48))
 	bgm_btn.pressed.connect(func():
 		AudioManager.set_bgm_enabled(not AudioManager.bgm_enabled)
@@ -209,20 +210,17 @@ func _build_settings() -> void:
 	ah.add_child(bgm_btn)
 
 	var sfx_btn := Button.new()
-	sfx_btn.text = "游戏音效：开启" if AudioManager.sfx_enabled else "游戏音效：关闭"
+	sfx_btn.text = "音效：开" if AudioManager.sfx_enabled else "音效：关"
 	UITheme.style_button(sfx_btn, UITheme.COL_GREEN if AudioManager.sfx_enabled else Color(0.55, 0.52, 0.48))
 	sfx_btn.pressed.connect(func():
 		AudioManager.set_sfx_enabled(not AudioManager.sfx_enabled)
 		_rebuild()
 	)
 	ah.add_child(sfx_btn)
-	content_vbox.add_child(audio_card)
 
-	var speed_card := _make_card()
-	var sh := HBoxContainer.new()
-	sh.add_theme_constant_override("separation", 10)
-	speed_card.add_child(sh)
-	sh.add_child(UITheme.make_label("游戏时间流速：", 15, UITheme.COL_WOOD_DARK))
+	var sep := VSeparator.new()
+	ah.add_child(sep)
+	ah.add_child(UITheme.make_label("时间流速：", 15, UITheme.COL_WOOD_DARK))
 	for spd in [1.0, 2.0, 5.0]:
 		var sb_btn := Button.new()
 		sb_btn.text = "%dx" % int(spd)
@@ -232,10 +230,56 @@ func _build_settings() -> void:
 			FarmManager.set_time_scale(spd)
 			_rebuild()
 		)
-		sh.add_child(sb_btn)
-	content_vbox.add_child(speed_card)
+		ah.add_child(sb_btn)
+	content_vbox.add_child(audio_speed_card)
 
-	var save_card := _make_card()
+	var disp_card := UITheme.make_card()
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 8)
+	disp_card.add_child(dv)
+
+	var win_sz: Vector2i = DisplayServer.window_get_size()
+	var disp_title := UITheme.make_label(
+		"画面分辨率与帧率（当前窗口：%dx%d · 实时 %d FPS）：" % [win_sz.x, win_sz.y, int(Engine.get_frames_per_second())],
+		15, UITheme.COL_WOOD_DARK
+	)
+	dv.add_child(disp_title)
+
+	var res_row := HBoxContainer.new()
+	res_row.add_theme_constant_override("separation", 8)
+	dv.add_child(res_row)
+	var mode_labels := {
+		"1280x720": "1280×720",
+		"1600x900": "1600×900 (推荐)",
+		"1920x1080": "1920×1080 (高清)",
+		"fullscreen": "全屏显示",
+	}
+	for mode_id in FarmManager.DISPLAY_MODES:
+		var mb := Button.new()
+		mb.text = String(mode_labels.get(mode_id, mode_id))
+		UITheme.style_button(mb, UITheme.COL_GOLD if FarmManager.display_mode == mode_id else UITheme.COL_WOOD_MID)
+		mb.pressed.connect(func():
+			AudioManager.play_sfx("click")
+			FarmManager.set_display_mode(mode_id)
+			_rebuild()
+		)
+		res_row.add_child(mb)
+
+	var vs_row := HBoxContainer.new()
+	vs_row.add_theme_constant_override("separation", 10)
+	dv.add_child(vs_row)
+	var vs_btn := Button.new()
+	vs_btn.text = "垂直同步(VSync)：开启 (锁定刷新率)" if FarmManager.vsync_enabled else "垂直同步(VSync)：关闭 (高帧率 >=120FPS)"
+	UITheme.style_button(vs_btn, UITheme.COL_WOOD_MID if FarmManager.vsync_enabled else UITheme.COL_GREEN)
+	vs_btn.pressed.connect(func():
+		AudioManager.play_sfx("click")
+		FarmManager.set_vsync_enabled(not FarmManager.vsync_enabled)
+		_rebuild()
+	)
+	vs_row.add_child(vs_btn)
+	content_vbox.add_child(disp_card)
+
+	var save_card := UITheme.make_card()
 	var sv := HBoxContainer.new()
 	sv.add_theme_constant_override("separation", 12)
 	save_card.add_child(sv)
@@ -263,9 +307,3 @@ func _build_settings() -> void:
 	)
 	sv.add_child(reset_btn)
 	content_vbox.add_child(save_card)
-
-
-func _make_card() -> PanelContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UITheme.make_card_style())
-	return p

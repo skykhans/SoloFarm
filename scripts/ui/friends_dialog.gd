@@ -14,6 +14,7 @@ signal closed
 
 func _ready() -> void:
 	UITheme.style_modal_shell(panel, title_label, close_btn)
+	UITheme.set_button_icon(home_btn, "home", "回到我的农场")
 	UITheme.style_button(home_btn, UITheme.COL_GREEN)
 	close_btn.pressed.connect(_close)
 	home_btn.pressed.connect(func():
@@ -42,9 +43,7 @@ func _on_state_changed() -> void:
 
 func _rebuild() -> void:
 	home_btn.visible = not FarmManager.is_viewing_own_farm()
-	for c in list_vbox.get_children():
-		list_vbox.remove_child(c)
-		c.queue_free()
+	UITheme.clear_children(list_vbox)
 
 	for profile in GameData.FRIEND_PROFILES:
 		var fid: String = profile["id"]
@@ -53,12 +52,12 @@ func _rebuild() -> void:
 		var helpable: int = int(status.get("helpable", 0))
 		var has_dog: bool = FarmManager.is_friend_dog_active(fid)
 
-		var card := PanelContainer.new()
+		var card := UITheme.make_card()
 		var is_current: bool = (FarmManager.viewing_owner_id == fid)
-		var card_sb := UITheme.make_card_style()
 		if is_current:
-			card_sb.modulate_color = Color(1.06, 1.0, 0.88)
-		card.add_theme_stylebox_override("panel", card_sb)
+			var hi := UITheme.make_card_style().duplicate() as StyleBoxFlat
+			hi.bg_color = Color("#e8eee0")
+			card.add_theme_stylebox_override("panel", hi)
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 14)
@@ -66,10 +65,9 @@ func _rebuild() -> void:
 
 		var avatar_box := PanelContainer.new()
 		avatar_box.custom_minimum_size = Vector2(62, 62)
-		avatar_box.add_theme_stylebox_override(
-			"panel",
-			UITheme.make_texture_style(UITheme.TEX_SLOT_ACTIVE if stealable > 0 else UITheme.TEX_SLOT_IDLE, 8, 8, 8, 8, 5, 5)
-		)
+		var portrait_bg := UITheme.make_tile_style(Color("#dfead9") if stealable > 0 else Color("#eee9db"))
+		portrait_bg.set_content_margin_all(5)
+		avatar_box.add_theme_stylebox_override("panel", portrait_bg)
 		var avatar_tex := TextureRect.new()
 		avatar_tex.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
 		avatar_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

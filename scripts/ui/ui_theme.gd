@@ -1,119 +1,169 @@
 extends RefCounted
 class_name UITheme
 
-## Shared Guochao (rice-paper, rosewood, gold filigree, jade & cinnabar) 9-slice StyleBox builders.
+## Shared paper surfaces and muted ink colors for the farm interface.
 
-const COL_PARCHMENT := Color(0.96, 0.91, 0.80, 0.99)
-const COL_CARD := Color(0.98, 0.94, 0.85, 1.0)
-const COL_WOOD_DARK := Color(0.28, 0.16, 0.08, 1.0)
-const COL_WOOD_MID := Color(0.49, 0.29, 0.14, 1.0)
-const COL_TEXT_DARK := Color(0.25, 0.14, 0.07, 1.0)
-const COL_TEXT_MUTED := Color(0.46, 0.32, 0.20, 1.0)
-const COL_GREEN := Color(0.22, 0.56, 0.35, 1.0)
-const COL_GOLD := Color(0.88, 0.65, 0.18, 1.0)
-const COL_BLUE := Color(0.22, 0.50, 0.62, 1.0)
-const COL_RED := Color(0.76, 0.22, 0.15, 1.0)
+const COL_PARCHMENT := Color("#f8f3e6")
+const COL_WOOD_DARK := Color("#2f4235")
+const COL_WOOD_MID := Color("#6d6655")
+const COL_TEXT_DARK := COL_WOOD_DARK
+const COL_TEXT_MUTED := Color("#675d4c")
+const COL_GREEN := Color("#387150")
+const COL_GOLD := Color("#98671b")
+const COL_BLUE := Color("#3b6680")
+const COL_RED := Color("#a64b3d")
 
-const TEX_PANEL_SCROLL := "res://assets/sprites/ui/guochao/panel_scroll.png"
-const TEX_PANEL_TOPBAR := "res://assets/sprites/ui/guochao/panel_topbar.png"
-const TEX_PANEL_DOCK := "res://assets/sprites/ui/guochao/panel_dock.png"
-const TEX_PANEL_CARD := "res://assets/sprites/ui/guochao/panel_card.png"
-const TEX_SLOT_IDLE := "res://assets/sprites/ui/guochao/slot_circle.png"
-const TEX_SLOT_ACTIVE := "res://assets/sprites/ui/guochao/slot_circle_active.png"
-const TEX_BTN_JADE := "res://assets/sprites/ui/guochao/btn_jade.png"
-const TEX_BTN_GOLD := "res://assets/sprites/ui/guochao/btn_gold.png"
-const TEX_BTN_CINNABAR := "res://assets/sprites/ui/guochao/btn_cinnabar.png"
-const TEX_BTN_WOOD := "res://assets/sprites/ui/guochao/btn_wood.png"
+static var _btn_style_cache: Dictionary = {}
+static var _card_style_cached: StyleBoxFlat
+static var _modal_style_cached: StyleBoxFlat
+static var _modal_theme: Theme
+static var _jade_bar_bg: StyleBoxFlat
+static var _jade_bar_fill: StyleBoxFlat
+static var _ui_font: SystemFont
 
 
 static func load_tex(path: String) -> Texture2D:
 	return SpriteSheetHelper.load_sheet_texture(path)
 
 
-static func make_texture_style(tex_path: String, margin_l: float, margin_t: float,
-		margin_r: float, margin_b: float, pad_x: float = 12.0, pad_y: float = 8.0,
-		tint: Color = Color.WHITE) -> StyleBoxTexture:
-	var st := StyleBoxTexture.new()
-	st.texture = load_tex(tex_path)
-	st.texture_margin_left = margin_l
-	st.texture_margin_top = margin_t
-	st.texture_margin_right = margin_r
-	st.texture_margin_bottom = margin_b
-	st.content_margin_left = pad_x
-	st.content_margin_top = pad_y
-	st.content_margin_right = pad_x
-	st.content_margin_bottom = pad_y
-	st.modulate_color = tint
-	return st
+static func get_ui_font() -> SystemFont:
+	if _ui_font == null:
+		_ui_font = SystemFont.new()
+		_ui_font.font_names = PackedStringArray(["Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei"])
+		_ui_font.font_weight = 500
+	return _ui_font
 
 
-static func make_panel_style(bg: Color = COL_PARCHMENT, border: Color = COL_WOOD_DARK,
-		radius: int = 16, border_w: int = 3) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(radius)
-	sb.shadow_color = Color(0.14, 0.07, 0.02, 0.28)
-	sb.shadow_size = 6
-	sb.shadow_offset = Vector2(0, 3)
-	return sb
+static func set_button_icon(button: Button, icon_name: String, hint: String) -> void:
+	button.text = ""
+	button.icon = load_tex("res://assets/sprites/ui/guochao/%s.webp" % icon_name)
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.tooltip_text = hint
+	button.add_theme_constant_override("icon_max_width", 32)
 
 
-static func make_card_style() -> StyleBoxTexture:
-	return make_texture_style(TEX_PANEL_CARD, 18.0, 18.0, 18.0, 18.0, 14.0, 11.0)
+static func make_panel_style(pad_x: float = 0, pad_y: float = 0, radius: int = 14) -> StyleBoxFlat:
+	var panel := make_tile_style(COL_PARCHMENT, radius)
+	panel.border_color = Color("#d8cbb0")
+	panel.set_border_width_all(1)
+	panel.content_margin_left = pad_x
+	panel.content_margin_right = pad_x
+	panel.content_margin_top = pad_y
+	panel.content_margin_bottom = pad_y
+	panel.shadow_color = Color("#3a332326")
+	panel.shadow_size = 6
+	panel.shadow_offset = Vector2(0, 3)
+	return panel
 
 
-static func style_button(btn: Button, base_col: Color, text_col: Color = Color.WHITE, _radius: int = 10) -> void:
-	var tex_path := TEX_BTN_WOOD
-	var tint := Color.WHITE
-	if base_col.is_equal_approx(COL_GREEN):
-		tex_path = TEX_BTN_JADE
-	elif base_col.is_equal_approx(COL_GOLD):
-		tex_path = TEX_BTN_GOLD
-		text_col = Color(0.24, 0.12, 0.04, 1.0)
-	elif base_col.is_equal_approx(COL_RED):
-		tex_path = TEX_BTN_CINNABAR
-	elif base_col.is_equal_approx(COL_BLUE):
-		tex_path = TEX_BTN_JADE
-		tint = Color(0.86, 0.96, 1.08, 1.0)
+static func make_tile_style(background: Color, radius: int = 8) -> StyleBoxFlat:
+	var tile := StyleBoxFlat.new()
+	tile.bg_color = background
+	tile.set_corner_radius_all(radius)
+	return tile
 
-	btn.add_theme_stylebox_override("normal", make_texture_style(tex_path, 16, 12, 16, 14, 12, 6, tint))
-	btn.add_theme_stylebox_override("hover", make_texture_style(tex_path, 16, 12, 16, 14, 12, 6, tint * Color(1.10, 1.08, 1.04, 1.0)))
-	btn.add_theme_stylebox_override("pressed", make_texture_style(tex_path, 16, 12, 16, 14, 12, 6, tint * Color(0.86, 0.84, 0.80, 1.0)))
-	btn.add_theme_stylebox_override("disabled", make_texture_style(TEX_BTN_WOOD, 16, 12, 16, 14, 12, 6, Color(0.58, 0.55, 0.50, 0.72)))
-	btn.add_theme_color_override("font_color", text_col)
-	btn.add_theme_color_override("font_hover_color", text_col)
-	btn.add_theme_color_override("font_pressed_color", text_col)
-	btn.add_theme_color_override("font_disabled_color", Color(0.86, 0.83, 0.76))
+
+static func make_card_style() -> StyleBoxFlat:
+	if _card_style_cached == null:
+		_card_style_cached = make_panel_style(14, 10, 10)
+		_card_style_cached.bg_color = Color("#fffbef")
+		_card_style_cached.border_color = Color("#e3dac5")
+		_card_style_cached.shadow_size = 0
+	return _card_style_cached
+
+
+static func style_button(btn: Button, accent: Color) -> void:
+	var background := Color("#eee9db")
+	var ink := COL_TEXT_DARK
+	match accent:
+		COL_GREEN:
+			background = Color("#dfead9")
+			ink = Color("#28563a")
+		COL_GOLD:
+			background = Color("#f0e1bc")
+			ink = Color("#634815")
+		COL_BLUE:
+			background = Color("#dee9e9")
+			ink = Color("#35565d")
+		COL_RED:
+			background = Color("#f1dfd5")
+			ink = Color("#853e32")
+
+	if not _btn_style_cache.has(background):
+		var normal := make_tile_style(background)
+		normal.content_margin_left = 12
+		normal.content_margin_right = 12
+		normal.content_margin_top = 5
+		normal.content_margin_bottom = 5
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.bg_color = background.darkened(0.06)
+		var pressed := normal.duplicate() as StyleBoxFlat
+		pressed.bg_color = background.darkened(0.13)
+		var disabled := normal.duplicate() as StyleBoxFlat
+		disabled.bg_color = Color("#ede9df")
+		_btn_style_cache[background] = {
+			"normal": normal, "hover": hover, "pressed": pressed, "disabled": disabled,
+		}
+	var styles: Dictionary = _btn_style_cache[background]
+	for state in styles:
+		btn.add_theme_stylebox_override(state, styles[state])
+	btn.add_theme_color_override("font_color", ink)
+	btn.add_theme_color_override("font_hover_color", ink)
+	btn.add_theme_color_override("font_pressed_color", ink)
+	btn.add_theme_color_override("font_disabled_color", Color("#6b6659"))
+	btn.add_theme_font_override("font", get_ui_font())
 	btn.focus_mode = Control.FOCUS_NONE
 
 
 static func style_modal_shell(panel: PanelContainer, title_lbl: Label, close_btn: Button) -> void:
-	panel.add_theme_stylebox_override("panel", make_texture_style(TEX_PANEL_SCROLL, 34, 34, 34, 34, 24, 20))
-	title_lbl.add_theme_color_override("font_color", COL_WOOD_DARK)
+	if _modal_style_cached == null:
+		_modal_style_cached = make_panel_style(24, 20, 16)
+		_modal_theme = Theme.new()
+		_modal_theme.default_font = get_ui_font()
+		_modal_theme.set_stylebox("scroll", "VScrollBar", make_tile_style(Color("#ede6d6"), 4))
+		_modal_theme.set_stylebox("grabber", "VScrollBar", make_tile_style(Color("#a4b49c"), 4))
+		_modal_theme.set_stylebox("grabber_highlight", "VScrollBar", make_tile_style(Color("#879c80"), 4))
+		_modal_theme.set_stylebox("grabber_pressed", "VScrollBar", make_tile_style(Color("#6e8967"), 4))
+		_modal_theme.get_stylebox("scroll", "VScrollBar").set_content_margin_all(3)
+	panel.theme = _modal_theme
+	panel.add_theme_stylebox_override("panel", _modal_style_cached)
+	title_lbl.add_theme_color_override("font_color", COL_TEXT_DARK)
 	title_lbl.add_theme_font_size_override("font_size", 22)
-	style_button(close_btn, COL_RED, Color.WHITE, 10)
+	close_btn.text = "×"
+	close_btn.tooltip_text = "关闭"
+	style_button(close_btn, COL_WOOD_MID)
 
 
 static func style_jade_progress_bar(bar: ProgressBar) -> void:
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.18, 0.10, 0.05, 0.90)
-	bg.border_color = Color(0.86, 0.68, 0.28, 0.85)
-	bg.set_border_width_all(2)
-	bg.set_corner_radius_all(9)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.28, 0.72, 0.44, 1.0)
-	fill.border_color = Color(0.68, 0.94, 0.72, 0.9)
-	fill.set_border_width_all(1)
-	fill.set_corner_radius_all(8)
-	bar.add_theme_stylebox_override("background", bg)
-	bar.add_theme_stylebox_override("fill", fill)
+	if _jade_bar_bg == null:
+		_jade_bar_bg = make_tile_style(Color("#eee9db"))
+		_jade_bar_fill = make_tile_style(Color("#a4bb9b"))
+	bar.add_theme_stylebox_override("background", _jade_bar_bg)
+	bar.add_theme_stylebox_override("fill", _jade_bar_fill)
+	bar.add_theme_color_override("font_color", COL_TEXT_DARK)
+	bar.add_theme_font_override("font", get_ui_font())
+	bar.add_theme_font_size_override("font_size", 13)
+
+
+static func make_card(expand_x: bool = false) -> PanelContainer:
+	var card := PanelContainer.new()
+	if expand_x:
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", make_card_style())
+	return card
+
+
+static func clear_children(container: Node) -> void:
+	for c in container.get_children():
+		container.remove_child(c)
+		c.queue_free()
 
 
 static func make_label(txt: String, size: int = 14, col: Color = COL_TEXT_DARK) -> Label:
 	var l := Label.new()
 	l.text = txt
+	l.add_theme_font_override("font", get_ui_font())
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
 	return l

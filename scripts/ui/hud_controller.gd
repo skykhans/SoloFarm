@@ -1,7 +1,7 @@
 extends CanvasLayer
 class_name HUDController
 
-## Main in-game HUD: Guochao top plaque, circular medallion bottom dock,
+## Main in-game HUD: paper top bar, tool dock,
 ## seed/fertilizer trays, live plot hover tooltip, soil upgrade popover, and toasts.
 
 @export var farm_world_path: NodePath
@@ -15,6 +15,12 @@ var _tray_mode: String = "" # "" | "seed" | "fert"
 var _tool_buttons: Dictionary = {}
 var _wh_pill_btn: Button = null
 var _friends_pill_btn: Button = null
+var _fps_timer: float = 0.0
+var _fps_frames: int = 0
+var _fps_label: Label = null
+var _last_fps_val: int = -1
+var _last_hud_sig: String = ""
+var _last_tray_sig: String = ""
 
 @onready var avatar_frame: PanelContainer = $TopBar/Margin/HBox/AvatarFrame
 @onready var farm_title_lbl: Label = $TopBar/Margin/HBox/FarmTitle
@@ -76,57 +82,85 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_fps_timer += delta
+	_fps_frames += 1
+	if _fps_timer >= 0.35:
+		var fps: int = int(round(float(_fps_frames) / maxf(0.001, _fps_timer)))
+		_fps_timer = 0.0
+		_fps_frames = 0
+		if _fps_label != null and _fps_label.visible and fps != _last_fps_val:
+			_last_fps_val = fps
+			_fps_label.text = "%d FPS" % fps
+
 	if _hovered_plot_idx >= 0 and tooltip_panel.visible:
 		_tooltip_timer += delta
-		if _tooltip_timer >= 0.15:
+		if _tooltip_timer >= 0.25:
 			_tooltip_timer = 0.0
 			_update_tooltip_content(_hovered_plot_idx)
+
+
+func _input(event: InputEvent) -> void:
+	if _hovered_plot_idx >= 0 and tooltip_panel.visible and event is InputEventMouseMotion:
 		_position_floating_card(tooltip_panel, get_viewport().get_mouse_position() + Vector2(18, 18))
 
 
 func _style_chrome() -> void:
 	var top_bar := $TopBar as PanelContainer
-	top_bar.add_theme_stylebox_override(
-		"panel",
-		UITheme.make_texture_style(UITheme.TEX_PANEL_TOPBAR, 24, 18, 24, 18, 14, 6)
-	)
-	avatar_frame.add_theme_stylebox_override(
-		"panel",
-		UITheme.make_texture_style(UITheme.TEX_SLOT_ACTIVE, 12, 12, 12, 12, 5, 5)
-	)
+	top_bar.add_theme_stylebox_override("panel", UITheme.make_panel_style(14, 6))
+
+	var nav_normal := StyleBoxFlat.new()
+	nav_normal.bg_color = Color("#eee9db")
+	nav_normal.set_corner_radius_all(8)
+	nav_normal.set_content_margin_all(5)
+	var nav_hover := nav_normal.duplicate() as StyleBoxFlat
+	nav_hover.bg_color = Color("#e1e9d8")
+	var nav_pressed := nav_normal.duplicate() as StyleBoxFlat
+	nav_pressed.bg_color = Color("#cddcc6")
+
+	avatar_frame.add_theme_stylebox_override("panel", nav_normal)
+	var nav_font := UITheme.get_ui_font()
+	farm_title_lbl.add_theme_font_override("font", nav_font)
+	var top_hbox := $TopBar/Margin/HBox as HBoxContainer
+	if top_hbox != null and _fps_label == null:
+		_fps_label = Label.new()
+		_fps_label.name = "FPSLbl"
+		_fps_label.text = "-- FPS"
+		_fps_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_fps_label.add_theme_font_override("font", nav_font)
+		_fps_label.add_theme_font_size_override("font_size", 13)
+		_fps_label.add_theme_color_override("font_color", Color("#2e6f40"))
+		top_hbox.add_child(_fps_label)
+		top_hbox.move_child(_fps_label, speed_btn.get_index())
+	var nav_ink := Color("#2f4235")
+	var nav_buttons: Array[Button] = [home_btn, speed_btn, tasks_btn, almanac_btn, logs_btn, settings_btn]
+	for button in nav_buttons:
+		button.add_theme_stylebox_override("normal", nav_normal)
+		button.add_theme_stylebox_override("hover", nav_hover)
+		button.add_theme_stylebox_override("pressed", nav_pressed)
+		button.add_theme_color_override("font_color", nav_ink)
+		button.add_theme_color_override("font_hover_color", nav_ink)
+		button.add_theme_color_override("font_pressed_color", nav_ink)
+		button.add_theme_font_override("font", nav_font)
+		button.add_theme_font_size_override("font_size", 16)
+		button.focus_mode = Control.FOCUS_NONE
+
 	UITheme.style_jade_progress_bar(xp_bar)
 	UITheme.style_jade_progress_bar(tooltip_bar)
 
-	dock_panel.add_theme_stylebox_override(
-		"panel",
-		UITheme.make_texture_style(UITheme.TEX_PANEL_DOCK, 28, 22, 28, 22, 14, 6)
-	)
-	tray_panel.add_theme_stylebox_override(
-		"panel",
-		UITheme.make_texture_style(UITheme.TEX_PANEL_CARD, 18, 18, 18, 18, 10, 6)
-	)
-	tooltip_panel.add_theme_stylebox_override(
-		"panel",
-		UITheme.make_panel_style(Color(0.20, 0.11, 0.05, 0.94), Color(0.91, 0.72, 0.28), 12, 2)
-	)
-	plot_popover.add_theme_stylebox_override(
-		"panel",
-		UITheme.make_texture_style(UITheme.TEX_PANEL_SCROLL, 30, 30, 30, 30, 16, 14)
-	)
-	toast_panel.add_theme_stylebox_override(
-		"panel",
-		UITheme.make_texture_style(UITheme.TEX_PANEL_TOPBAR, 20, 14, 20, 14, 18, 8)
-	)
-
-	UITheme.style_button(home_btn, UITheme.COL_GOLD)
-	UITheme.style_button(speed_btn, UITheme.COL_BLUE)
-	UITheme.style_button(tasks_btn, UITheme.COL_GREEN)
-	UITheme.style_button(almanac_btn, UITheme.COL_WOOD_MID)
-	UITheme.style_button(logs_btn, UITheme.COL_WOOD_MID)
-	UITheme.style_button(settings_btn, UITheme.COL_WOOD_MID)
+	dock_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(8, 4))
+	tray_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(10, 6))
+	tooltip_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(0, 0, 10))
+	plot_popover.add_theme_stylebox_override("panel", UITheme.make_panel_style())
+	toast_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style())
+	for label in [tooltip_title, tooltip_detail, pop_title, pop_desc, toast_lbl]:
+		label.add_theme_font_override("font", nav_font)
+	tooltip_title.add_theme_color_override("font_color", UITheme.COL_TEXT_DARK)
+	tooltip_detail.add_theme_color_override("font_color", UITheme.COL_TEXT_MUTED)
+	pop_title.add_theme_color_override("font_color", UITheme.COL_TEXT_DARK)
+	pop_desc.add_theme_color_override("font_color", UITheme.COL_TEXT_MUTED)
 
 	UITheme.style_button(pop_upgrade_btn, UITheme.COL_GOLD)
-	UITheme.style_button(pop_close_btn, UITheme.COL_RED)
+	UITheme.style_button(pop_close_btn, UITheme.COL_WOOD_MID)
 
 
 func _wire_signals() -> void:
@@ -170,9 +204,7 @@ func _cycle_time_scale() -> void:
 # Bottom Action Dock & Seed/Fertilizer Trays
 # ---------------------------------------------------------------------------
 func _build_bottom_dock() -> void:
-	for c in dock_hbox.get_children():
-		dock_hbox.remove_child(c)
-		c.queue_free()
+	UITheme.clear_children(dock_hbox)
 	_tool_buttons.clear()
 	_wh_pill_btn = null
 	_friends_pill_btn = null
@@ -201,7 +233,12 @@ func _build_bottom_dock() -> void:
 		_tool_buttons[mode] = btn
 
 	var sep := VSeparator.new()
-	sep.custom_minimum_size = Vector2(8, 52)
+	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sep.custom_minimum_size = Vector2(7, 40)
+	var divider := StyleBoxLine.new()
+	divider.color = Color("#d8cbb0")
+	divider.vertical = true
+	sep.add_theme_stylebox_override("separator", divider)
 	dock_hbox.add_child(sep)
 
 	if is_own:
@@ -212,7 +249,7 @@ func _build_bottom_dock() -> void:
 		)
 		dock_hbox.add_child(harvest_all)
 
-	var shop_btn := _make_action_pill("商店", UITheme.COL_GREEN, "res://assets/sprites/ui/guochao/market.webp")
+	var shop_btn := _make_action_pill("商店", UITheme.COL_WOOD_MID, "res://assets/sprites/ui/guochao/market.webp")
 	shop_btn.pressed.connect(func():
 		AudioManager.play_sfx("click")
 		_close_tray()
@@ -230,7 +267,7 @@ func _build_bottom_dock() -> void:
 	)
 	dock_hbox.add_child(_wh_pill_btn)
 
-	_friends_pill_btn = _make_action_pill("好友串门", UITheme.COL_RED, "res://assets/sprites/ui/guochao/neighbors.webp")
+	_friends_pill_btn = _make_action_pill("好友串门", UITheme.COL_WOOD_MID, "res://assets/sprites/ui/guochao/neighbors.webp")
 	_friends_pill_btn.pressed.connect(func():
 		AudioManager.play_sfx("click")
 		_close_tray()
@@ -243,7 +280,7 @@ func _build_bottom_dock() -> void:
 
 func _make_dock_button(caption: String, icon_path: String) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(72, 72)
+	btn.custom_minimum_size = Vector2(64, 64)
 	btn.focus_mode = Control.FOCUS_NONE
 
 	var margin := MarginContainer.new()
@@ -267,10 +304,8 @@ func _make_dock_button(caption: String, icon_path: String) -> Button:
 	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(tex)
 
-	var lbl := UITheme.make_label(caption, 11, UITheme.COL_TEXT_DARK)
+	var lbl := UITheme.make_label(caption, 12, UITheme.COL_TEXT_DARK)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_color_override("font_outline_color", Color(0.99, 0.96, 0.88, 0.96))
-	lbl.add_theme_constant_override("outline_size", 3)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(lbl)
 
@@ -280,12 +315,15 @@ func _make_dock_button(caption: String, icon_path: String) -> Button:
 func _make_action_pill(caption: String, col: Color, icon_path: String = "") -> Button:
 	var btn := Button.new()
 	btn.text = caption
-	btn.custom_minimum_size = Vector2(114, 52)
+	btn.custom_minimum_size = Vector2(112, 46)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn.add_theme_font_size_override("font_size", 15)
 	if not icon_path.is_empty():
 		btn.icon = UITheme.load_tex(icon_path)
 		btn.expand_icon = true
 		btn.add_theme_constant_override("h_separation", 6)
-	UITheme.style_button(btn, col, Color.WHITE, 14)
+		btn.add_theme_constant_override("icon_max_width", 26)
+	UITheme.style_button(btn, col)
 	return btn
 
 
@@ -313,10 +351,7 @@ func _refresh_tool_highlights() -> void:
 	for mode in _tool_buttons:
 		var btn: Button = _tool_buttons[mode]
 		var active: bool = (mode == FarmManager.current_tool)
-		var tex_path := UITheme.TEX_SLOT_ACTIVE if active else UITheme.TEX_SLOT_IDLE
-		btn.add_theme_stylebox_override("normal", UITheme.make_texture_style(tex_path, 6, 6, 6, 6, 4, 4))
-		btn.add_theme_stylebox_override("hover", UITheme.make_texture_style(tex_path, 6, 6, 6, 6, 4, 4, Color(1.08, 1.06, 1.02)))
-		btn.add_theme_stylebox_override("pressed", UITheme.make_texture_style(tex_path, 6, 6, 6, 6, 4, 4, Color(0.90, 0.88, 0.84)))
+		UITheme.style_button(btn, UITheme.COL_GREEN if active else UITheme.COL_WOOD_MID)
 
 
 func _open_seed_tray() -> void:
@@ -333,13 +368,34 @@ func _open_fert_tray() -> void:
 
 func _close_tray() -> void:
 	_tray_mode = ""
+	_last_tray_sig = ""
 	tray_panel.visible = false
 
 
+func _compute_tray_sig() -> String:
+	if _tray_mode == "seed":
+		var parts: PackedStringArray = ["seed", FarmManager.selected_seed_id]
+		for cid in GameData.CROP_ORDER:
+			var cnt: int = int(FarmManager.seed_bag.get(cid, 0))
+			if cnt > 0:
+				parts.append("%s:%d" % [cid, cnt])
+		return "|".join(parts)
+	if _tray_mode == "fert":
+		var parts: PackedStringArray = ["fert", FarmManager.selected_fert_id]
+		for fid in ["fert_normal", "fert_fast", "fert_super"]:
+			var cnt: int = int(FarmManager.item_bag.get(fid, 0))
+			if cnt > 0:
+				parts.append("%s:%d" % [fid, cnt])
+		return "|".join(parts)
+	return ""
+
+
 func _rebuild_tray() -> void:
-	for c in tray_hbox.get_children():
-		tray_hbox.remove_child(c)
-		c.queue_free()
+	var sig: String = _compute_tray_sig()
+	if sig == _last_tray_sig and tray_hbox.get_child_count() > 0:
+		return
+	_last_tray_sig = sig
+	UITheme.clear_children(tray_hbox)
 
 	if _tray_mode == "seed":
 		var any_seed := false
@@ -355,7 +411,7 @@ func _rebuild_tray() -> void:
 			b.text = "%s x%d" % [crop["name"], cnt]
 			b.icon = UITheme.load_tex(GameData.get_crop_texture_path(cid, GameData.STAGE_MATURE))
 			b.expand_icon = true
-			UITheme.style_button(b, UITheme.COL_GOLD if selected else UITheme.COL_WOOD_MID, Color.WHITE, 10)
+			UITheme.style_button(b, UITheme.COL_GOLD if selected else UITheme.COL_WOOD_MID)
 			b.pressed.connect(func():
 				AudioManager.play_sfx("click")
 				FarmManager.set_tool(GameData.ToolMode.SEED, cid)
@@ -369,7 +425,7 @@ func _rebuild_tray() -> void:
 		var buy_more := Button.new()
 		buy_more.text = "+ 买种子"
 		buy_more.custom_minimum_size = Vector2(98, 56)
-		UITheme.style_button(buy_more, UITheme.COL_GREEN, Color.WHITE, 10)
+		UITheme.style_button(buy_more, UITheme.COL_GREEN)
 		buy_more.pressed.connect(func():
 			_close_tray()
 			shop_dialog.open_shop("seeds")
@@ -388,7 +444,7 @@ func _rebuild_tray() -> void:
 			var b := Button.new()
 			b.custom_minimum_size = Vector2(142, 56)
 			b.text = "%s x%d\n(-%ds)" % [item["name"], cnt, int(item["reduce_seconds"])]
-			UITheme.style_button(b, UITheme.COL_GOLD if selected else UITheme.COL_WOOD_MID, Color.WHITE, 10)
+			UITheme.style_button(b, UITheme.COL_GOLD if selected else UITheme.COL_WOOD_MID)
 			b.pressed.connect(func():
 				AudioManager.play_sfx("click")
 				FarmManager.set_tool(GameData.ToolMode.FERTILIZE, fid)
@@ -402,7 +458,7 @@ func _rebuild_tray() -> void:
 		var buy_fert := Button.new()
 		buy_fert.text = "+ 买化肥"
 		buy_fert.custom_minimum_size = Vector2(98, 56)
-		UITheme.style_button(buy_fert, UITheme.COL_GREEN, Color.WHITE, 10)
+		UITheme.style_button(buy_fert, UITheme.COL_GREEN)
 		buy_fert.pressed.connect(func():
 			_close_tray()
 			shop_dialog.open_shop("items")
@@ -414,30 +470,39 @@ func _rebuild_tray() -> void:
 # Refresh HUD & Tooltips
 # ---------------------------------------------------------------------------
 func _refresh_all() -> void:
-	farm_title_lbl.text = FarmManager.get_active_farm_title()
-	level_lbl.text = "Lv.%d" % FarmManager.level
+	var title_txt: String = FarmManager.get_active_farm_title()
 	var need_exp: int = GameData.exp_needed_for_level(FarmManager.level)
-	xp_bar.max_value = need_exp
-	xp_bar.value = FarmManager.exp
-	xp_bar.tooltip_text = "经验 %d / %d" % [FarmManager.exp, need_exp]
-	gold_lbl.text = str(FarmManager.gold)
-	gem_lbl.text = str(FarmManager.gems)
-
-	home_btn.visible = not FarmManager.is_viewing_own_farm()
-	speed_btn.text = "流速 %dx" % int(FarmManager.time_scale)
-
 	var claimable: int = FarmManager.get_claimable_task_count()
-	tasks_btn.text = "任务(%d)" % claimable if claimable > 0 else "任务"
-
-	if _wh_pill_btn != null:
-		var wh_cnt: int = FarmManager.get_total_warehouse_items()
-		_wh_pill_btn.text = "仓库(%d)" % wh_cnt if wh_cnt > 0 else "仓库"
-
+	var wh_cnt: int = FarmManager.get_total_warehouse_items() if _wh_pill_btn != null else -1
+	var total_steal: int = -1
 	if _friends_pill_btn != null:
-		var total_steal := 0
+		total_steal = 0
 		for p in GameData.FRIEND_PROFILES:
 			total_steal += int(FarmManager.get_friend_status(String(p["id"])).get("stealable", 0))
-		_friends_pill_btn.text = "好友(可偷%d)" % total_steal if total_steal > 0 else "好友串门"
+
+	var hud_sig: String = "%s|%d|%d|%d|%d|%d|%d|%d|%d" % [
+		title_txt, FarmManager.level, FarmManager.exp, FarmManager.gold, FarmManager.gems,
+		int(FarmManager.time_scale), claimable, wh_cnt, total_steal
+	]
+	if hud_sig != _last_hud_sig:
+		_last_hud_sig = hud_sig
+		farm_title_lbl.text = title_txt
+		level_lbl.text = "Lv.%d" % FarmManager.level
+		xp_bar.max_value = need_exp
+		xp_bar.value = FarmManager.exp
+		xp_bar.tooltip_text = "经验 %d / %d" % [FarmManager.exp, need_exp]
+		gold_lbl.text = str(FarmManager.gold)
+		gem_lbl.text = str(FarmManager.gems)
+
+		home_btn.visible = not FarmManager.is_viewing_own_farm()
+		speed_btn.text = "流速 %dx" % int(FarmManager.time_scale)
+		tasks_btn.text = "任务(%d)" % claimable if claimable > 0 else "任务"
+
+		if _wh_pill_btn != null:
+			_wh_pill_btn.text = "仓库(%d)" % wh_cnt if wh_cnt > 0 else "仓库"
+
+		if _friends_pill_btn != null:
+			_friends_pill_btn.text = "好友(可偷%d)" % total_steal if total_steal > 0 else "好友串门"
 
 	if tray_panel.visible:
 		_rebuild_tray()
@@ -577,11 +642,11 @@ func _on_leveled_up(new_level: int, bonus_gold: int) -> void:
 
 func _show_toast(text: String, kind: String = "info") -> void:
 	toast_lbl.text = text
-	var col := Color(0.99, 0.96, 0.88)
+	var col := UITheme.COL_TEXT_DARK
 	if kind == "warn":
-		col = Color(1.0, 0.74, 0.62)
+		col = UITheme.COL_RED
 	elif kind == "success":
-		col = Color(1.0, 0.90, 0.44)
+		col = UITheme.COL_GREEN
 	toast_lbl.add_theme_color_override("font_color", col)
 	toast_panel.visible = true
 	toast_panel.modulate.a = 1.0

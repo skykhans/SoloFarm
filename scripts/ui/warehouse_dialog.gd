@@ -40,9 +40,7 @@ func _on_state_changed() -> void:
 
 
 func _rebuild() -> void:
-	for c in list_grid.get_children():
-		list_grid.remove_child(c)
-		c.queue_free()
+	UITheme.clear_children(list_grid)
 
 	var total_items: int = FarmManager.get_total_warehouse_items()
 	var total_val: int = FarmManager.get_warehouse_total_value()
@@ -61,9 +59,7 @@ func _rebuild() -> void:
 		var locked: bool = bool(FarmManager.warehouse_locked.get(cid, false))
 		var unit_price: int = int(crop["sell_price"])
 
-		var card := PanelContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", UITheme.make_card_style())
+		var card := UITheme.make_card(true)
 
 		var hbox := HBoxContainer.new()
 		hbox.add_theme_constant_override("separation", 10)
@@ -89,21 +85,21 @@ func _rebuild() -> void:
 
 		var lock_btn := Button.new()
 		lock_btn.text = "已锁定" if locked else "锁定"
-		UITheme.style_button(lock_btn, Color(0.55, 0.50, 0.45) if not locked else UITheme.COL_BLUE, Color.WHITE, 8)
+		UITheme.style_button(lock_btn, Color(0.55, 0.50, 0.45) if not locked else UITheme.COL_BLUE)
 		lock_btn.pressed.connect(func(): FarmManager.toggle_warehouse_lock(cid))
 		actions.add_child(lock_btn)
 
 		var sell_one := Button.new()
 		sell_one.text = "卖1个"
 		sell_one.disabled = locked
-		UITheme.style_button(sell_one, UITheme.COL_GREEN, Color.WHITE, 8)
+		UITheme.style_button(sell_one, UITheme.COL_GREEN)
 		sell_one.pressed.connect(func(): FarmManager.sell_crop(cid, 1))
 		actions.add_child(sell_one)
 
 		var sell_stack := Button.new()
 		sell_stack.text = "全卖 (+%d金)" % (unit_price * qty)
 		sell_stack.disabled = locked
-		UITheme.style_button(sell_stack, UITheme.COL_GOLD, Color.WHITE, 8)
+		UITheme.style_button(sell_stack, UITheme.COL_GOLD)
 		sell_stack.pressed.connect(func(): FarmManager.sell_crop(cid, -1))
 		actions.add_child(sell_stack)
 

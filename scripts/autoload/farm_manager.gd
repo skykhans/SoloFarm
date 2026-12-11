@@ -15,6 +15,7 @@ signal dog_alerted(message: String)
 const SAVE_PATH: String = "user://solofarm_save.json"
 const SAVE_VERSION: int = 1
 const PLAYER_OWNER: String = "player"
+const DISPLAY_MODES: Array[String] = ["1280x720", "1600x900", "1920x1080", "fullscreen"]
 
 # Core player profile
 var farm_name: String = "我的开心农场"
@@ -43,6 +44,8 @@ var logs: Array[Dictionary] = []
 var task_progress: Dictionary = {}
 var task_claimed: Dictionary = {}
 var time_scale: float = 1.0
+var display_mode: String = "1600x900"
+var vsync_enabled: bool = false
 
 # Current interactive state
 var viewing_owner_id: String = PLAYER_OWNER
@@ -54,38 +57,47 @@ var _rng := RandomNumberGenerator.new()
 var _autosave_timer: float = 0.0
 var _npc_visit_timer: float = 45.0
 var _friend_ai_timer: float = 0.0
+var _sim_accum: float = 0.0
+var _save_dirty: bool = false
 var _last_saved_unix: float = 0.0
 
 
 func _ready() -> void:
 	_rng.randomize()
+	state_changed.connect(func() -> void: _save_dirty = true)
+	plot_updated.connect(func(_owner: String, _idx: int) -> void: _save_dirty = true)
 	if not load_game():
 		_init_new_game()
 		save_game()
+	apply_display_settings()
 
 
 func _process(delta: float) -> void:
-	var sim_delta: float = delta * time_scale
-	_advance_farm_plots(player_plots, sim_delta, true)
+	_sim_accum += delta
+	if _sim_accum >= 0.2:
+		var sim_delta: float = _sim_accum * time_scale
+		_sim_accum = 0.0
+		_advance_farm_plots(player_plots, sim_delta, true)
 
 	_friend_ai_timer += delta
 	if _friend_ai_timer >= 1.0:
 		_tick_friends(_friend_ai_timer * time_scale)
 		_friend_ai_timer = 0.0
 
-	_npc_visit_timer -= sim_delta
+	_npc_visit_timer -= delta * time_scale
 	if _npc_visit_timer <= 0.0:
 		_npc_visit_timer = _rng.randf_range(55.0, 95.0)
 		_simulate_npc_visit_to_player()
 
 	_autosave_timer += delta
-	if _autosave_timer >= 15.0:
+	if _autosave_timer >= 30.0:
 		_autosave_timer = 0.0
-		save_game()
+		if _save_dirty:
+			save_game()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+	if (what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED) and _save_dirty:
 		save_game()
 
 
@@ -211,12 +223,7 @@ func _init_friend_farms() -> void:
 # ---------------------------------------------------------------------------
 # Plot Growth & Hazard Simulation
 # ---------------------------------------------------------------------------
-func get_plot_stage(plot: Dictionary) -> int:
-	if not bool(plot["unlocked"]) or String(plot["crop_id"]).is_empty():
-		return -1
-	if bool(plot["withered"]):
-		return GameData.STAGE_WITHERED
-	var progress: float = get_plot_progress(plot)
+static func _stage_from_progress(progress: float) -> int:
 	if progress >= 1.0:
 		return GameData.STAGE_MATURE
 	if progress >= 0.72:
@@ -226,6 +233,14 @@ func get_plot_stage(plot: Dictionary) -> int:
 	if progress >= 0.15:
 		return GameData.STAGE_SPROUT
 	return GameData.STAGE_SEED
+
+
+func get_plot_stage(plot: Dictionary) -> int:
+	if not bool(plot["unlocked"]) or String(plot["crop_id"]).is_empty():
+		return -1
+	if bool(plot["withered"]):
+		return GameData.STAGE_WITHERED
+	return _stage_from_progress(get_plot_progress(plot))
 
 
 func get_plot_progress(plot: Dictionary) -> float:
@@ -257,12 +272,21 @@ func get_remaining_seconds(plot: Dictionary) -> float:
 
 
 func _advance_farm_plots(plots: Array, delta: float, is_player: bool) -> void:
+	var emit_updates: bool = is_player and viewing_owner_id == PLAYER_OWNER
 	for i in range(plots.size()):
 		var p: Dictionary = plots[i]
-		if not bool(p["unlocked"]) or String(p["crop_id"]).is_empty() or bool(p["withered"]):
+		if not bool(p["unlocked"]) or bool(p["withered"]):
 			continue
-		var need: float = get_effective_grow_seconds(p)
-		if float(p["elapsed_grow"]) >= need:
+		var cid: String = String(p["crop_id"])
+		if cid.is_empty():
+			continue
+		var crop: Dictionary = GameData.get_crop(cid)
+		if crop.is_empty():
+			continue
+		var tier_data: Dictionary = GameData.get_soil_tier(int(p["soil_tier"]))
+		var need: float = maxf(5.0, float(crop["grow_seconds"]) / (1.0 + float(tier_data["speed_bonus"])))
+		var elapsed: float = float(p["elapsed_grow"])
+		if elapsed >= need:
 			continue
 
 		var speed: float = 1.0
@@ -273,39 +297,43 @@ func _advance_farm_plots(plots: Array, delta: float, is_player: bool) -> void:
 		if bool(p["has_bug"]):
 			speed *= 0.85
 
-		var prev_stage: int = get_plot_stage(p)
-		p["elapsed_grow"] = minf(need, float(p["elapsed_grow"]) + delta * speed)
+		var prev_stage: int = _stage_from_progress(clampf(elapsed / need, 0.0, 1.0))
+		elapsed = minf(need, elapsed + delta * speed)
+		p["elapsed_grow"] = elapsed
+		_save_dirty = true
+		var dirty_plot: bool = false
 
 		# Periodic dry / weed / bug events while growing
-		p["dry_timer"] = float(p["dry_timer"]) - delta
-		if float(p["dry_timer"]) <= 0.0:
-			p["dry_timer"] = _rng.randf_range(28.0, 62.0)
+		var dry_t: float = float(p["dry_timer"]) - delta
+		if dry_t <= 0.0:
+			dry_t = _rng.randf_range(28.0, 62.0)
 			if bool(p["watered"]) and _rng.randf() < 0.35:
 				p["watered"] = false
-				if is_player and viewing_owner_id == PLAYER_OWNER:
-					plot_updated.emit(PLAYER_OWNER, i)
+				dirty_plot = true
+		p["dry_timer"] = dry_t
 
-		p["hazard_timer"] = float(p["hazard_timer"]) - delta
-		if float(p["hazard_timer"]) <= 0.0:
-			p["hazard_timer"] = _rng.randf_range(25.0, 55.0)
+		var haz_t: float = float(p["hazard_timer"]) - delta
+		if haz_t <= 0.0:
+			haz_t = _rng.randf_range(25.0, 55.0)
 			var roll: float = _rng.randf()
 			if roll < 0.18 and not bool(p["has_weed"]):
 				p["has_weed"] = true
-				if is_player and viewing_owner_id == PLAYER_OWNER:
-					plot_updated.emit(PLAYER_OWNER, i)
+				dirty_plot = true
 			elif roll >= 0.18 and roll < 0.33 and not bool(p["has_bug"]):
 				p["has_bug"] = true
-				if is_player and viewing_owner_id == PLAYER_OWNER:
-					plot_updated.emit(PLAYER_OWNER, i)
+				dirty_plot = true
+		p["hazard_timer"] = haz_t
 
-		if float(p["elapsed_grow"]) >= need:
+		if elapsed >= need:
 			_finalize_maturity(p)
-			if is_player and viewing_owner_id == PLAYER_OWNER:
-				plot_updated.emit(PLAYER_OWNER, i)
+			dirty_plot = true
 		else:
-			var new_stage: int = get_plot_stage(p)
-			if new_stage != prev_stage and is_player and viewing_owner_id == PLAYER_OWNER:
-				plot_updated.emit(PLAYER_OWNER, i)
+			var new_stage: int = _stage_from_progress(clampf(elapsed / need, 0.0, 1.0))
+			if new_stage != prev_stage:
+				dirty_plot = true
+
+		if dirty_plot and emit_updates:
+			plot_updated.emit(PLAYER_OWNER, i)
 
 
 func _finalize_maturity(plot: Dictionary) -> void:
@@ -1220,6 +1248,47 @@ func set_time_scale(scale_val: float) -> void:
 	state_changed.emit()
 
 
+func set_display_mode(mode: String) -> void:
+	if mode not in DISPLAY_MODES:
+		mode = "1600x900"
+	display_mode = mode
+	apply_display_settings()
+	state_changed.emit()
+
+
+func set_vsync_enabled(enabled: bool) -> void:
+	vsync_enabled = enabled
+	apply_display_settings()
+	state_changed.emit()
+
+
+func apply_display_settings() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var vs_mode := DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED
+	DisplayServer.window_set_vsync_mode(vs_mode)
+	Engine.max_fps = 0
+	if display_mode == "fullscreen":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
+	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	var target_size := Vector2i(1600, 900)
+	if display_mode == "1280x720":
+		target_size = Vector2i(1280, 720)
+	elif display_mode == "1920x1080":
+		target_size = Vector2i(1920, 1080)
+	var screen_idx: int = DisplayServer.window_get_current_screen()
+	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen_idx)
+	if usable.size.x > 0 and usable.size.y > 0:
+		target_size.x = mini(target_size.x, usable.size.x)
+		target_size.y = mini(target_size.y, usable.size.y)
+	if DisplayServer.window_get_size() != target_size:
+		DisplayServer.window_set_size(target_size)
+		if usable.size.x > 0 and usable.size.y > 0:
+			DisplayServer.window_set_position(usable.position + (usable.size - target_size) / 2)
+
+
 func apply_zhuge_blessing(bonus_seconds: float = 5.0) -> void:
 	if not is_viewing_own_farm():
 		return
@@ -1279,14 +1348,17 @@ func save_game() -> void:
 		"task_progress": task_progress,
 		"task_claimed": task_claimed,
 		"time_scale": time_scale,
+		"display_mode": display_mode,
+		"vsync_enabled": vsync_enabled,
 		"sfx_enabled": AudioManager.sfx_enabled,
 		"bgm_enabled": AudioManager.bgm_enabled,
 	}
 
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify(payload, "\t"))
+		f.store_string(JSON.stringify(payload))
 		f.close()
+	_save_dirty = false
 
 
 func load_game() -> bool:
@@ -1319,6 +1391,10 @@ func load_game() -> bool:
 	task_progress = _to_int_dict(data.get("task_progress", {}))
 	task_claimed = data.get("task_claimed", {})
 	time_scale = float(data.get("time_scale", 1.0))
+	display_mode = String(data.get("display_mode", "1600x900"))
+	if display_mode not in DISPLAY_MODES:
+		display_mode = "1600x900"
+	vsync_enabled = bool(data.get("vsync_enabled", false))
 
 	AudioManager.set_sfx_enabled(bool(data.get("sfx_enabled", true)))
 	AudioManager.set_bgm_enabled(bool(data.get("bgm_enabled", true)))
@@ -1343,6 +1419,9 @@ func load_game() -> bool:
 	var elapsed_offline: float = clampf(Time.get_unix_time_from_system() - saved_unix, 0.0, 86400.0)
 	if elapsed_offline > 3.0:
 		_apply_offline_progress(elapsed_offline)
+		_save_dirty = true
+	else:
+		_save_dirty = false
 
 	return true
 

@@ -1,6 +1,6 @@
 extends Node
 
-## Manages cozy sound effects (pooled players) and looping countryside BGM.
+## Manages cozy sound effects (pooled players + per-SFX rate limiting) and looping countryside BGM.
 
 const SFX_FILES: Dictionary = {
 	"click": "res://assets/audio/sfx_click.wav",
@@ -20,6 +20,7 @@ const SFX_FILES: Dictionary = {
 
 const BGM_PATH: String = "res://assets/audio/bgm_farm.wav"
 const SFX_POOL_SIZE: int = 6
+const SFX_COOLDOWN_MS: int = 45
 
 var sfx_enabled: bool = true
 var bgm_enabled: bool = true
@@ -27,6 +28,7 @@ var bgm_enabled: bool = true
 var _sfx_cache: Dictionary = {}
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_cursor: int = 0
+var _last_played_ms: Dictionary = {}
 var _bgm_player: AudioStreamPlayer = null
 
 
@@ -61,6 +63,11 @@ func play_sfx(sfx_name: String) -> void:
 	var stream: AudioStream = _sfx_cache.get(sfx_name, null)
 	if stream == null:
 		return
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - int(_last_played_ms.get(sfx_name, -1000)) < SFX_COOLDOWN_MS:
+		return
+	_last_played_ms[sfx_name] = now_ms
+
 	var p: AudioStreamPlayer = _sfx_players[_sfx_cursor]
 	_sfx_cursor = (_sfx_cursor + 1) % _sfx_players.size()
 	p.stream = stream

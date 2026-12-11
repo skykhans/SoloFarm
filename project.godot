@@ -13,6 +13,7 @@ config_version=5
 config/name="SoloFarm 开心农场"
 config/description="参考经典QQ农场打造的休闲模拟经营游戏 (Godot 4.7.2 + GDScript)"
 run/main_scene="res://scenes/main.tscn"
+run/max_fps=0
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
@@ -32,8 +33,16 @@ gdscript/warnings/unsafe_method_access=1
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/size/window_width_override=1600
+window/size/window_height_override=900
+window/dpi/allow_hidpi=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/vsync/vsync_mode=0
+
+[gui]
+
+common/snap_controls_to_pixels=true
 
 [rendering]
 

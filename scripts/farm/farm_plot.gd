@@ -43,7 +43,7 @@ func _ready() -> void:
 	mature_sparkle_anim.z_index = 2
 
 	if ResourceLoader.exists("res://assets/sprites/crops/hazard_dry.svg"):
-		dry_sprite.texture = load("res://assets/sprites/crops/hazard_dry.svg")
+		dry_sprite.texture = SpriteSheetHelper.load_sheet_texture("res://assets/sprites/crops/hazard_dry.svg")
 
 	weed_anim.sprite_frames = SpriteSheetHelper.build_sprite_frames(
 		"res://assets/sprites/anim/anim_weed_sheet.png", 6, Vector2i(128, 128), 7.0, true
@@ -109,8 +109,7 @@ func refresh(plot_data: Dictionary, is_own: bool) -> void:
 	var crop_path: String = GameData.get_crop_texture_path(cid, stage)
 	if crop_path != _last_crop_path:
 		_last_crop_path = crop_path
-		if ResourceLoader.exists(crop_path):
-			crop_sprite.texture = load(crop_path)
+		crop_sprite.texture = SpriteSheetHelper.load_sheet_texture(crop_path)
 	crop_sprite.visible = true
 
 	var withered: bool = bool(plot_data.get("withered", false))
@@ -148,10 +147,13 @@ func refresh(plot_data: Dictionary, is_own: bool) -> void:
 func _set_loop_anim(anim: AnimatedSprite2D, active: bool) -> void:
 	anim.visible = active
 	if active:
+		anim.process_mode = Node.PROCESS_MODE_INHERIT
 		if not anim.is_playing():
 			anim.play("default")
 	else:
-		anim.stop()
+		if anim.is_playing():
+			anim.stop()
+		anim.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 func play_bounce() -> void:
