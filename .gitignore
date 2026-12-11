@@ -1,0 +1,19 @@
+# Godot 4.x local cache and auto-generated metadata
+.godot/
+*.import
+*.uid
+*.translation
+
+# Godot export & build artifacts
+export_presets.cfg
+builds/
+*.pck
+*.exe.bak
+
+# OS / Python / temp files
+__pycache__/
+*.pyc
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,570 @@
+extends CanvasLayer
+class_name HUDController
+
+## Main in-game HUD: Top status bar, bottom QQ-Farm-style tool dock,
+## seed/fertilizer trays, live plot hover tooltip, soil upgrade popover, and toasts.
+
+@export var farm_world_path: NodePath
+
+var _farm_world: FarmWorld = null
+var _hovered_plot_idx: int = -1
+var _tooltip_timer: float = 0.0
+var _toast_tween: Tween = null
+var _context_plot_idx: int = -1
+var _tray_mode: String = "" # "" | "seed" | "fert"
+var _tool_buttons: Dictionary = {}
+var _wh_pill_btn: Button = null
+var _friends_pill_btn: Button = null
+
+@onready var farm_title_lbl: Label = $TopBar/Margin/HBox/Profile/FarmTitle
+@onready var level_lbl: Label = $TopBar/Margin/HBox/Profile/Experience/LevelBadge/Lbl
+@onready var xp_bar: ProgressBar = $TopBar/Margin/HBox/Profile/Experience/XPBar
+@onready var gold_lbl: Label = $TopBar/Margin/HBox/Wallet/GoldBox/GoldLbl
+@onready var gem_lbl: Label = $TopBar/Margin/HBox/Wallet/GemBox/GemLbl
+@onready var home_btn: Button = $QuickActions/HomeBtn
+@onready var speed_btn: Button = $QuickActions/SpeedBtn
+@onready var tasks_btn: Button = $QuickActions/TasksBtn
+@onready var almanac_btn: Button = $QuickActions/AlmanacBtn
+@onready var logs_btn: Button = $QuickActions/LogsBtn
+@onready var settings_btn: Button = $QuickActions/SettingsBtn
+
+@onready var dock_panel: PanelContainer = $BottomDockWrap/BottomDock
+@onready var dock_hbox: HBoxContainer = $BottomDockWrap/BottomDock/Margin/HBox
+@onready var tray_panel: PanelContainer = $TrayPanel
+@onready var tray_hbox: HBoxContainer = $TrayPanel/Margin/Scroll/HBox
+
+@onready var tooltip_panel: PanelContainer = $HoverTooltip
+@onready var tooltip_title: Label = $HoverTooltip/Margin/VBox/Title
+@onready var tooltip_detail: Label = $HoverTooltip/Margin/VBox/Detail
+@onready var tooltip_bar: ProgressBar = $HoverTooltip/Margin/VBox/ProgBar
+
+@onready var plot_popover: PanelContainer = $PlotPopover
+@onready var pop_title: Label = $PlotPopover/Margin/VBox/Title
+@onready var pop_desc: Label = $PlotPopover/Margin/VBox/Desc
+@onready var pop_upgrade_btn: Button = $PlotPopover/Margin/VBox/Btns/UpgradeBtn
+@onready var pop_close_btn: Button = $PlotPopover/Margin/VBox/Btns/CloseBtn
+
+@onready var toast_panel: PanelContainer = $ToastPanel
+@onready var toast_lbl: Label = $ToastPanel/Margin/Label
+
+@onready var shop_dialog: ShopDialog = $Modals/ShopDialog
+@onready var warehouse_dialog: WarehouseDialog = $Modals/WarehouseDialog
+@onready var friends_dialog: FriendsDialog = $Modals/FriendsDialog
+@onready var info_dialog: InfoDialog = $Modals/InfoDialog
+
+
+func _ready() -> void:
+	_style_chrome()
+	_build_bottom_dock()
+	_wire_signals()
+
+	if not farm_world_path.is_empty():
+		_farm_world = get_node_or_null(farm_world_path) as FarmWorld
+	if _farm_world != null:
+		_farm_world.plot_hovered.connect(_on_plot_hovered)
+		_farm_world.plot_context_requested.connect(_on_plot_context_requested)
+		_farm_world.mailbox_clicked.connect(func(): info_dialog.open_tab("logs"))
+		_farm_world.dog_clicked.connect(func(): shop_dialog.open_shop("dog"))
+
+	tooltip_panel.visible = false
+	plot_popover.visible = false
+	tray_panel.visible = false
+	toast_panel.visible = false
+
+	_refresh_all()
+
+
+func _process(delta: float) -> void:
+	if _hovered_plot_idx >= 0 and tooltip_panel.visible:
+		_tooltip_timer += delta
+		if _tooltip_timer >= 0.15:
+			_tooltip_timer = 0.0
+			_update_tooltip_content(_hovered_plot_idx)
+		_position_floating_card(tooltip_panel, get_viewport().get_mouse_position() + Vector2(18, 18))
+
+
+func _style_chrome() -> void:
+	var top_bar := $TopBar as PanelContainer
+	top_bar.add_theme_stylebox_override("panel", UITheme.make_painted_style(
+		preload("res://assets/sprites/ui/guochao/panel_topbar.png"), Vector2(26, 24), Vector2.ZERO))
+	dock_panel.add_theme_stylebox_override("panel", UITheme.make_painted_style(
+		preload("res://assets/sprites/ui/guochao/panel_dock.png"), Vector2(34, 34), Vector2(10, 5)))
+	tray_panel.add_theme_stylebox_override("panel", UITheme.make_painted_style(
+		preload("res://assets/sprites/ui/guochao/panel_card.png"), Vector2(23, 23), Vector2(10, 4)))
+	xp_bar.add_theme_stylebox_override("background", UITheme.make_panel_style(Color("#382918"), Color("#ad8250"), 4, 1))
+	xp_bar.add_theme_stylebox_override("fill", UITheme.make_panel_style(Color("#c0ad60"), Color("#f4dc91"), 4, 1))
+	tooltip_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.16, 0.11, 0.06, 0.92), Color(0.96, 0.82, 0.42), 10, 2))
+	plot_popover.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COL_PARCHMENT, UITheme.COL_WOOD_DARK, 14, 3))
+	toast_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.18, 0.12, 0.06, 0.92), UITheme.COL_GOLD, 16, 2))
+
+	UITheme.style_button(home_btn, UITheme.COL_RED)
+	for button: Button in [speed_btn, tasks_btn, almanac_btn, logs_btn, settings_btn]:
+		UITheme.style_button(button, UITheme.COL_WOOD_DARK, Color("#f9e8c5"), 8)
+
+	UITheme.style_button(pop_upgrade_btn, UITheme.COL_GOLD)
+	UITheme.style_button(pop_close_btn, Color(0.55, 0.50, 0.45))
+
+
+func _wire_signals() -> void:
+	FarmManager.state_changed.connect(_refresh_all)
+	FarmManager.farm_switched.connect(func(_id): _on_farm_switched())
+	FarmManager.tool_changed.connect(func(_m, _id): _refresh_tool_highlights())
+	FarmManager.toast_requested.connect(_show_toast)
+	FarmManager.leveled_up.connect(_on_leveled_up)
+	FarmManager.dog_alerted.connect(func(msg): _show_toast(msg, "success"))
+
+	home_btn.pressed.connect(func(): FarmManager.switch_farm(FarmManager.PLAYER_OWNER))
+	speed_btn.pressed.connect(_cycle_time_scale)
+	tasks_btn.pressed.connect(func(): _open_info("tasks"))
+	almanac_btn.pressed.connect(func(): _open_info("almanac"))
+	logs_btn.pressed.connect(func(): _open_info("logs"))
+	settings_btn.pressed.connect(func(): _open_info("settings"))
+
+	pop_upgrade_btn.pressed.connect(_on_upgrade_plot_pressed)
+	pop_close_btn.pressed.connect(func(): plot_popover.visible = false)
+
+
+func _open_info(tab: String) -> void:
+	AudioManager.play_sfx("click")
+	_close_tray()
+	plot_popover.visible = false
+	info_dialog.open_tab(tab)
+
+
+func _cycle_time_scale() -> void:
+	AudioManager.play_sfx("click")
+	if is_equal_approx(FarmManager.time_scale, 1.0):
+		FarmManager.set_time_scale(2.0)
+	elif is_equal_approx(FarmManager.time_scale, 2.0):
+		FarmManager.set_time_scale(5.0)
+	else:
+		FarmManager.set_time_scale(1.0)
+	_show_toast("时间流速切换为 %dx" % int(FarmManager.time_scale), "info")
+
+
+# ---------------------------------------------------------------------------
+# Bottom Action Dock & Seed/Fertilizer Trays
+# ---------------------------------------------------------------------------
+func _build_bottom_dock() -> void:
+	for c in dock_hbox.get_children():
+		dock_hbox.remove_child(c)
+		c.queue_free()
+	_tool_buttons.clear()
+	_wh_pill_btn = null
+	_friends_pill_btn = null
+
+	var is_own: bool = FarmManager.is_viewing_own_farm()
+	var tools: Array[Dictionary] = [
+		{"mode": GameData.ToolMode.HAND, "label": "收获" if is_own else "偷取", "icon": "res://assets/sprites/ui/guochao/harvest.webp"},
+	]
+	if is_own:
+		tools.append({"mode": GameData.ToolMode.SEED, "label": "播种", "icon": "res://assets/sprites/ui/guochao/seed.webp"})
+	tools.append({"mode": GameData.ToolMode.WATER, "label": "浇水", "icon": "res://assets/sprites/ui/guochao/water.webp"})
+	tools.append({"mode": GameData.ToolMode.WEED, "label": "除草", "icon": "res://assets/sprites/ui/guochao/weed.webp"})
+	tools.append({"mode": GameData.ToolMode.BUG, "label": "杀虫", "icon": "res://assets/sprites/ui/guochao/bug.webp"})
+	if is_own:
+		tools.append({"mode": GameData.ToolMode.FERTILIZE, "label": "施肥", "icon": "res://assets/sprites/ui/guochao/fertilizer.webp"})
+		tools.append({"mode": GameData.ToolMode.SHOVEL, "label": "铲除", "icon": "res://assets/sprites/ui/guochao/shovel.webp"})
+	else:
+		tools.append({"mode": GameData.ToolMode.PRANK_WEED, "label": "放草", "icon": "res://assets/sprites/ui/guochao/weed.webp"})
+		tools.append({"mode": GameData.ToolMode.PRANK_BUG, "label": "放虫", "icon": "res://assets/sprites/ui/guochao/bug.webp"})
+
+	for t in tools:
+		var mode: int = int(t["mode"])
+		var btn := _make_dock_button(String(t["label"]), String(t["icon"]))
+		btn.pressed.connect(func(): _on_tool_button_pressed(mode))
+		dock_hbox.add_child(btn)
+		_tool_buttons[mode] = btn
+
+	var sep := VSeparator.new()
+	sep.custom_minimum_size = Vector2(8, 48)
+	dock_hbox.add_child(sep)
+
+	if is_own:
+		var harvest_all := _make_action_pill("一键全收", UITheme.COL_GREEN,
+			preload("res://assets/sprites/ui/guochao/harvest.webp"))
+		harvest_all.pressed.connect(func():
+			_close_tray()
+			FarmManager.harvest_all_own()
+		)
+		dock_hbox.add_child(harvest_all)
+
+	var shop_btn := _make_action_pill("商店", UITheme.COL_WOOD_DARK,
+		preload("res://assets/sprites/ui/guochao/market.webp"))
+	shop_btn.pressed.connect(func():
+		AudioManager.play_sfx("click")
+		_close_tray()
+		shop_dialog.open_shop("seeds")
+	)
+	dock_hbox.add_child(shop_btn)
+
+	var wh_count: int = FarmManager.get_total_warehouse_items()
+	var wh_txt := "仓库(%d)" % wh_count if wh_count > 0 else "仓库"
+	_wh_pill_btn = _make_action_pill(wh_txt, UITheme.COL_WOOD_DARK,
+		preload("res://assets/sprites/ui/guochao/warehouse.webp"))
+	_wh_pill_btn.pressed.connect(func():
+		AudioManager.play_sfx("click")
+		_close_tray()
+		warehouse_dialog.open_warehouse()
+	)
+	dock_hbox.add_child(_wh_pill_btn)
+
+	_friends_pill_btn = _make_action_pill("好友串门", UITheme.COL_RED,
+		preload("res://assets/sprites/ui/guochao/neighbors.webp"))
+	_friends_pill_btn.pressed.connect(func():
+		AudioManager.play_sfx("click")
+		_close_tray()
+		friends_dialog.open_friends()
+	)
+	dock_hbox.add_child(_friends_pill_btn)
+
+	_refresh_tool_highlights()
+
+
+func _make_dock_button(caption: String, icon_path: String) -> Button:
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(66, 62)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.accessibility_name = caption
+
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 1)
+	btn.add_child(v)
+
+	var tex := TextureRect.new()
+	tex.custom_minimum_size = Vector2(0, 32)
+	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tex.texture = UITheme.load_tex(icon_path)
+	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(tex)
+
+	var lbl := UITheme.make_label(caption, 13, UITheme.COL_TEXT_DARK)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(lbl)
+
+	return btn
+
+
+func _make_action_pill(caption: String, col: Color, icon: Texture2D) -> Button:
+	var btn := Button.new()
+	btn.text = caption
+	btn.icon = icon
+	btn.add_theme_constant_override("icon_max_width", 25)
+	btn.add_theme_constant_override("h_separation", 6)
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.custom_minimum_size = Vector2(98, 44)
+	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UITheme.style_button(btn, col, Color("#fff1d4"), 9)
+	return btn
+
+
+func _on_tool_button_pressed(mode: int) -> void:
+	AudioManager.play_sfx("click")
+	plot_popover.visible = false
+	if mode == GameData.ToolMode.SEED:
+		if _tray_mode == "seed" and tray_panel.visible:
+			_close_tray()
+		else:
+			_open_seed_tray()
+		FarmManager.set_tool(GameData.ToolMode.SEED, FarmManager.selected_seed_id)
+	elif mode == GameData.ToolMode.FERTILIZE:
+		if _tray_mode == "fert" and tray_panel.visible:
+			_close_tray()
+		else:
+			_open_fert_tray()
+		FarmManager.set_tool(GameData.ToolMode.FERTILIZE, FarmManager.selected_fert_id)
+	else:
+		_close_tray()
+		FarmManager.set_tool(mode)
+
+
+func _refresh_tool_highlights() -> void:
+	for mode in _tool_buttons:
+		var btn: Button = _tool_buttons[mode]
+		var active: bool = (mode == FarmManager.current_tool)
+		var bg := Color("#e0c383") if active else Color("#efe2c0")
+		var border := Color("#79511f") if active else Color("#bf9f61")
+		var sb := UITheme.make_panel_style(bg, border, 9, 2 if active else 1)
+		sb.shadow_size = 2 if active else 0
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_stylebox_override("hover", UITheme.make_panel_style(bg.lightened(0.15), UITheme.COL_GOLD, 9, 2))
+		btn.add_theme_stylebox_override("pressed", UITheme.make_panel_style(bg.darkened(0.08), UITheme.COL_WOOD_DARK, 9, 2))
+
+
+func _open_seed_tray() -> void:
+	_tray_mode = "seed"
+	_rebuild_tray()
+	tray_panel.visible = true
+
+
+func _open_fert_tray() -> void:
+	_tray_mode = "fert"
+	_rebuild_tray()
+	tray_panel.visible = true
+
+
+func _close_tray() -> void:
+	_tray_mode = ""
+	tray_panel.visible = false
+
+
+func _rebuild_tray() -> void:
+	for c in tray_hbox.get_children():
+		tray_hbox.remove_child(c)
+		c.queue_free()
+
+	if _tray_mode == "seed":
+		var any_seed := false
+		for cid in GameData.CROP_ORDER:
+			var cnt: int = int(FarmManager.seed_bag.get(cid, 0))
+			if cnt <= 0:
+				continue
+			any_seed = true
+			var crop: Dictionary = GameData.get_crop(cid)
+			var selected: bool = (FarmManager.selected_seed_id == cid)
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(118, 56)
+			b.text = "%s x%d" % [crop["name"], cnt]
+			b.icon = UITheme.load_tex(GameData.get_crop_texture_path(cid, GameData.STAGE_MATURE))
+			b.expand_icon = true
+			UITheme.style_button(b, UITheme.COL_GOLD if selected else UITheme.COL_WOOD_MID, Color.WHITE, 10)
+			b.pressed.connect(func():
+				AudioManager.play_sfx("click")
+				FarmManager.set_tool(GameData.ToolMode.SEED, cid)
+				_rebuild_tray()
+			)
+			tray_hbox.add_child(b)
+
+		if not any_seed:
+			tray_hbox.add_child(UITheme.make_label("种子袋空了~", 14, UITheme.COL_TEXT_MUTED))
+
+		var buy_more := Button.new()
+		buy_more.text = "+ 买种子"
+		buy_more.custom_minimum_size = Vector2(96, 56)
+		UITheme.style_button(buy_more, UITheme.COL_GREEN, Color.WHITE, 10)
+		buy_more.pressed.connect(func():
+			_close_tray()
+			shop_dialog.open_shop("seeds")
+		)
+		tray_hbox.add_child(buy_more)
+
+	elif _tray_mode == "fert":
+		var any_fert := false
+		for fid in ["fert_normal", "fert_fast", "fert_super"]:
+			var cnt: int = int(FarmManager.item_bag.get(fid, 0))
+			if cnt <= 0:
+				continue
+			any_fert = true
+			var item: Dictionary = GameData.ITEMS[fid]
+			var selected: bool = (FarmManager.selected_fert_id == fid)
+			var b := Button.new()
+			b.custom_minimum_size = Vector2(140, 56)
+			b.text = "%s x%d\n(-%ds)" % [item["name"], cnt, int(item["reduce_seconds"])]
+			UITheme.style_button(b, UITheme.COL_GOLD if selected else UITheme.COL_WOOD_MID, Color.WHITE, 10)
+			b.pressed.connect(func():
+				AudioManager.play_sfx("click")
+				FarmManager.set_tool(GameData.ToolMode.FERTILIZE, fid)
+				_rebuild_tray()
+			)
+			tray_hbox.add_child(b)
+
+		if not any_fert:
+			tray_hbox.add_child(UITheme.make_label("暂无化肥~", 14, UITheme.COL_TEXT_MUTED))
+
+		var buy_fert := Button.new()
+		buy_fert.text = "+ 买化肥"
+		buy_fert.custom_minimum_size = Vector2(96, 56)
+		UITheme.style_button(buy_fert, UITheme.COL_GREEN, Color.WHITE, 10)
+		buy_fert.pressed.connect(func():
+			_close_tray()
+			shop_dialog.open_shop("items")
+		)
+		tray_hbox.add_child(buy_fert)
+
+
+# ---------------------------------------------------------------------------
+# Refresh HUD & Tooltips
+# ---------------------------------------------------------------------------
+func _refresh_all() -> void:
+	farm_title_lbl.text = FarmManager.farm_name if FarmManager.is_viewing_own_farm() else FarmManager.get_active_farm_title()
+	level_lbl.text = "Lv.%d" % FarmManager.level
+	var need_exp: int = GameData.exp_needed_for_level(FarmManager.level)
+	xp_bar.max_value = need_exp
+	xp_bar.value = FarmManager.exp
+	xp_bar.tooltip_text = "经验 %d / %d" % [FarmManager.exp, need_exp]
+	gold_lbl.text = str(FarmManager.gold)
+	gem_lbl.text = str(FarmManager.gems)
+
+	home_btn.visible = not FarmManager.is_viewing_own_farm()
+	speed_btn.text = "流速 %dx" % int(FarmManager.time_scale)
+
+	var claimable: int = FarmManager.get_claimable_task_count()
+	tasks_btn.text = "任务(%d)" % claimable if claimable > 0 else "任务"
+
+	if _wh_pill_btn != null:
+		var wh_cnt: int = FarmManager.get_total_warehouse_items()
+		_wh_pill_btn.text = "仓库(%d)" % wh_cnt if wh_cnt > 0 else "仓库"
+
+	if _friends_pill_btn != null:
+		var total_steal := 0
+		for p in GameData.FRIEND_PROFILES:
+			total_steal += int(FarmManager.get_friend_status(String(p["id"])).get("stealable", 0))
+		_friends_pill_btn.text = "好友(可偷%d)" % total_steal if total_steal > 0 else "好友串门"
+
+	if tray_panel.visible:
+		_rebuild_tray()
+
+
+func _on_farm_switched() -> void:
+	_close_tray()
+	plot_popover.visible = false
+	_build_bottom_dock()
+	_refresh_all()
+
+
+func _on_plot_hovered(plot_idx: int, screen_pos: Vector2) -> void:
+	_hovered_plot_idx = plot_idx
+	if plot_idx < 0:
+		tooltip_panel.visible = false
+		return
+	_update_tooltip_content(plot_idx)
+	tooltip_panel.visible = true
+	_position_floating_card(tooltip_panel, screen_pos + Vector2(18, 18))
+
+
+func _update_tooltip_content(plot_idx: int) -> void:
+	var plots: Array = FarmManager.get_active_plots()
+	if plot_idx < 0 or plot_idx >= plots.size():
+		tooltip_panel.visible = false
+		return
+	var p: Dictionary = plots[plot_idx]
+	var is_own: bool = FarmManager.is_viewing_own_farm()
+
+	if not bool(p["unlocked"]):
+		var rule: Dictionary = GameData.PLOT_UNLOCK_RULES.get(plot_idx, {"level": 1, "cost": 200})
+		tooltip_title.text = "第 %d 块土地 (未开垦)" % (plot_idx + 1)
+		tooltip_detail.text = "需要 Lv.%d · 花费 %d 金币\n左键点击即可开垦" % [int(rule["level"]), int(rule["cost"])] if is_own else "好友尚未开垦此地块"
+		tooltip_bar.visible = false
+		return
+
+	var tier_info: Dictionary = GameData.get_soil_tier(int(p["soil_tier"]))
+	var cid: String = String(p["crop_id"])
+	if cid.is_empty():
+		tooltip_title.text = "第 %d 块地 · %s" % [plot_idx + 1, tier_info["name"]]
+		var bonus_pct := int(round(float(tier_info["yield_bonus"]) * 100.0))
+		tooltip_detail.text = "空闲中 (产量+%d%%)\n右键可升级土壤品质" % bonus_pct if is_own else "好友这块地暂无作物"
+		tooltip_bar.visible = false
+		return
+
+	var crop: Dictionary = GameData.get_crop(cid)
+	var stage: int = FarmManager.get_plot_stage(p)
+	var stage_name: String = GameData.STAGE_NAMES[stage] if stage >= 0 and stage < GameData.STAGE_NAMES.size() else ""
+	tooltip_title.text = "%s (第%d/%d季) · %s" % [crop["name"], int(p["season"]), int(crop["seasons"]), stage_name]
+
+	if bool(p["withered"]):
+		tooltip_detail.text = "作物已枯萎，请用铲子翻地清理！" if is_own else "作物已枯萎"
+		tooltip_bar.visible = false
+		return
+
+	if stage == GameData.STAGE_MATURE:
+		tooltip_detail.text = "剩余产量：%d / %d 个 (%s)\n%s" % [
+			int(p["remaining_yield"]),
+			int(p["total_yield"]),
+			tier_info["name"],
+			"点击立即收获！" if is_own else ("点击偷取好友果实！" if FarmManager.can_steal_from_plot(p, FarmManager.PLAYER_OWNER) else "你已经偷过或留给好友啦"),
+		]
+		tooltip_bar.visible = true
+		tooltip_bar.value = 100.0
+		return
+
+	var prog: float = FarmManager.get_plot_progress(p)
+	var rem_sec: float = FarmManager.get_remaining_seconds(p)
+	var alerts: Array[String] = []
+	if not bool(p["watered"]):
+		alerts.append("缺水")
+	if bool(p["has_weed"]):
+		alerts.append("长草")
+	if bool(p["has_bug"]):
+		alerts.append("生虫")
+	var alert_str := "状态：" + " / ".join(alerts) if not alerts.is_empty() else "生长状态极佳"
+	var hint := "\n右键可升级土壤 (%s)" % tier_info["name"] if is_own else ""
+	tooltip_detail.text = "距离成熟：%s\n%s%s" % [GameData.format_duration(rem_sec), alert_str, hint]
+	tooltip_bar.visible = true
+	tooltip_bar.value = prog * 100.0
+
+
+func _on_plot_context_requested(plot_idx: int, screen_pos: Vector2) -> void:
+	if not FarmManager.is_viewing_own_farm():
+		return
+	var plots: Array = FarmManager.get_active_plots()
+	if plot_idx < 0 or plot_idx >= plots.size():
+		return
+	var p: Dictionary = plots[plot_idx]
+	if not bool(p["unlocked"]):
+		FarmManager.unlock_plot(plot_idx)
+		return
+
+	_context_plot_idx = plot_idx
+	var tier: int = int(p["soil_tier"])
+	var cur_info: Dictionary = GameData.get_soil_tier(tier)
+	pop_title.text = "第 %d 块地 · %s" % [plot_idx + 1, cur_info["name"]]
+	if tier >= 3:
+		pop_desc.text = "已是顶级金土地！\n产量 +65% | 速度 +38% | 经验 +50%"
+		pop_upgrade_btn.visible = false
+	else:
+		var nxt: Dictionary = GameData.get_soil_tier(tier + 1)
+		pop_desc.text = "下一级：%s\n产量 +%d%% · 速度 +%d%% · 经验 +%d%%\n要求：Lv.%d · 费用：%d 金币" % [
+			nxt["name"],
+			int(round(float(nxt["yield_bonus"]) * 100.0)),
+			int(round(float(nxt["speed_bonus"]) * 100.0)),
+			int(round(float(nxt["exp_bonus"]) * 100.0)),
+			int(nxt["unlock_level"]),
+			int(nxt["upgrade_cost"]),
+		]
+		pop_upgrade_btn.visible = true
+		pop_upgrade_btn.text = "升级为%s (%d金)" % [nxt["name"], int(nxt["upgrade_cost"])]
+		pop_upgrade_btn.disabled = FarmManager.level < int(nxt["unlock_level"]) or FarmManager.gold < int(nxt["upgrade_cost"])
+
+	plot_popover.visible = true
+	_position_floating_card(plot_popover, screen_pos + Vector2(10, 10))
+
+
+func _on_upgrade_plot_pressed() -> void:
+	if _context_plot_idx >= 0:
+		FarmManager.upgrade_plot_soil(_context_plot_idx)
+		plot_popover.visible = false
+
+
+func _position_floating_card(card: Control, desired_pos: Vector2) -> void:
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var sz: Vector2 = card.size
+	var x: float = clampf(desired_pos.x, 8.0, maxf(8.0, vp.x - sz.x - 12.0))
+	var y: float = clampf(desired_pos.y, 70.0, maxf(70.0, vp.y - sz.y - 12.0))
+	card.position = Vector2(x, y)
+
+
+func _on_leveled_up(new_level: int, bonus_gold: int) -> void:
+	_show_toast("恭喜升级到 Lv.%d！获得奖励 +%d 金币，+5 点券！" % [new_level, bonus_gold], "success")
+
+
+func _show_toast(text: String, kind: String = "info") -> void:
+	toast_lbl.text = text
+	var col := Color(0.95, 0.98, 0.92)
+	if kind == "warn":
+		col = Color(1.0, 0.72, 0.60)
+	elif kind == "success":
+		col = Color(1.0, 0.92, 0.48)
+	toast_lbl.add_theme_color_override("font_color", col)
+	toast_panel.visible = true
+	toast_panel.modulate.a = 1.0
+	if _toast_tween != null:
+		_toast_tween.kill()
+	_toast_tween = create_tween()
+	_toast_tween.tween_interval(2.4)
+	_toast_tween.tween_property(toast_panel, "modulate:a", 0.0, 0.5)
+	_toast_tween.tween_callback(func(): toast_panel.visible = false)

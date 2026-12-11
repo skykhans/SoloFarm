@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="130" viewBox="0 0 220 130">
+  <defs>
+
+    <linearGradient id="guochaoGrass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#B9C77B"/>
+      <stop offset="100%" stop-color="#8FA85E"/>
+    </linearGradient>
+  </defs>
+
+  <polygon points="14,74 110,120 206,74 206,58 110,104 14,58" fill="#7C6D58" stroke="#422616" stroke-width="2.5" stroke-linejoin="round"/>
+  <polygon points="110,12 206,58 110,104 14,58" fill="url(#guochaoGrass)" stroke="#422616" stroke-width="2.5" stroke-linejoin="round"/>
+  <polygon points="110,23 184,58 110,93 36,58" fill="none" stroke="#D9C598" stroke-width="2" stroke-dasharray="7 6" opacity="0.85"/>
+  <!-- Carved stone slabs & warm tufts -->
+  <ellipse cx="95" cy="68" rx="9" ry="4.5" fill="#B5AA96" stroke="#422616" stroke-width="1.4"/>
+  <ellipse cx="122" cy="54" rx="7" ry="3.5" fill="#C4B9A3" stroke="#422616" stroke-width="1.4"/>
+  <path d="M84 52 Q80 42 74 44 Q82 48 84 56 Q87 44 93 43 Q88 50 88 56 Z" fill="#4BA165" stroke="#24522D" stroke-width="1.2"/>
+  <path d="M138 66 Q135 57 129 59 Q136 62 138 69 Q142 58 147 58 Q142 64 142 69 Z" fill="#4BA165" stroke="#24522D" stroke-width="1.2"/>
+
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+
+  <!-- Parched soil cracks + warning droplet -->
+  <path d="M46 118 L58 112 L68 122 M94 114 L106 120 L114 112" stroke="#4D290E" stroke-width="2.5" fill="none" stroke-linecap="round" opacity="0.75"/>
+  <g transform="translate(42, 66)">
+    <circle cx="0" cy="0" r="14" fill="#FFF3D1" stroke="#E07A1F" stroke-width="2.2"/>
+    <path d="M0 -8 C5 -1 6 3 6 5 A6 6 0 1 1 -6 5 C-6 3 -5 -1 0 -8 Z" fill="#3DB2FF" stroke="#1565A8" stroke-width="1.6"/>
+    <line x1="-5" y1="6" x2="5" y2="-4" stroke="#E63946" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+
+</svg>

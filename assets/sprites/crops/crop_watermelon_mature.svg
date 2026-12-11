@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <defs>
+
+    <radialGradient id="watBody" cx="0.35" cy="0.35" r="0.7">
+      <stop offset="0%" stop-color="#5FD957"/>
+      <stop offset="70%" stop-color="#2B9E38"/>
+      <stop offset="100%" stop-color="#176121"/>
+    </radialGradient>
+  </defs>
+
+  <ellipse cx="80" cy="124" rx="44" ry="13" fill="#2B1607" opacity="0.45"/>
+  <!-- Curly vine & leaves -->
+  <path d="M40 108 Q50 86 74 84 Q96 82 118 100" fill="none" stroke="#2D8C3D" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="48" cy="88" r="11" fill="#5ED142" stroke="#1E6828" stroke-width="2"/>
+  <circle cx="114" cy="86" r="12" fill="#4BC133" stroke="#1E6828" stroke-width="2"/>
+  <!-- Big plump watermelon -->
+  <ellipse cx="82" cy="96" rx="30" ry="26" fill="url(#watBody)" stroke="#0F4D18" stroke-width="2.8"/>
+  <!-- Dark green tiger stripes -->
+  <path d="M62 76 Q54 96 63 116" fill="none" stroke="#12581E" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M76 71 Q70 96 76 121" fill="none" stroke="#12581E" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M90 71 Q96 96 90 121" fill="none" stroke="#12581E" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M104 77 Q111 96 103 115" fill="none" stroke="#12581E" stroke-width="4.5" stroke-linecap="round"/>
+  <ellipse cx="69" cy="83" rx="6" ry="3.5" transform="rotate(-25 69 83)" fill="#D2FFD4" opacity="0.65"/>
+
+</svg>

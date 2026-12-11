@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <defs>
+
+    <radialGradient id="sunDisk" cx="0.4" cy="0.4" r="0.6">
+      <stop offset="0%" stop-color="#8C5327"/>
+      <stop offset="100%" stop-color="#4A270D"/>
+    </radialGradient>
+  </defs>
+
+  <ellipse cx="80" cy="124" rx="34" ry="12" fill="#2B1607" opacity="0.4"/>
+  <path d="M80 122 L80 58" stroke="#31913E" stroke-width="7" stroke-linecap="round"/>
+  <path d="M80 104 C54 96 42 82 48 70 C62 72 74 86 80 98 Z" fill="#56CB40" stroke="#1E6828" stroke-width="2.4"/>
+  <path d="M80 96 C106 88 118 74 112 62 C98 64 86 78 80 90 Z" fill="#48B834" stroke="#1E6828" stroke-width="2.4"/>
+  <g transform="translate(80, 54)">
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(0)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(30)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(60)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(90)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(120)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(150)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(180)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(210)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(240)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(270)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(300)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-26" rx="7.5" ry="15" transform="rotate(330)" fill="#FFD43B" stroke="#CC8800" stroke-width="1.8"/>
+
+    <circle cx="0" cy="0" r="17" fill="url(#sunDisk)" stroke="#381C06" stroke-width="2.5"/>
+    <circle cx="-5" cy="-5" r="1.8" fill="#B87A45"/><circle cx="5" cy="-5" r="1.8" fill="#B87A45"/>
+    <circle cx="0" cy="0" r="1.8" fill="#B87A45"/><circle cx="-6" cy="5" r="1.8" fill="#B87A45"/>
+    <circle cx="6" cy="5" r="1.8" fill="#B87A45"/>
+  </g>
+
+</svg>

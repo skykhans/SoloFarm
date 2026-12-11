@@ -1,0 +1,109 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/shop_dialog.gd" id="1_shop"]
+
+[node name="ShopDialog" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1_shop")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.1, 0.06, 0.02, 0.55)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(1110, 560)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MarginWrap" type="Control" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+
+[node name="Header" type="HBoxContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PadL" type="Control" parent="Center/Panel/VBox/Header"]
+custom_minimum_size = Vector2(10, 0)
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="Center/Panel/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "农场小卖部"
+
+[node name="GoldLabel" type="Label" parent="Center/Panel/VBox/Header"]
+layout_mode = 2
+text = "金币: 300"
+
+[node name="CloseBtn" type="Button" parent="Center/Panel/VBox/Header"]
+custom_minimum_size = Vector2(72, 34)
+layout_mode = 2
+text = "关闭"
+
+[node name="PadR" type="Control" parent="Center/Panel/VBox/Header"]
+custom_minimum_size = Vector2(10, 0)
+layout_mode = 2
+
+[node name="Tabs" type="HBoxContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="SeedsTab" type="Button" parent="Center/Panel/VBox/Tabs"]
+custom_minimum_size = Vector2(140, 36)
+layout_mode = 2
+text = "种子商店"
+
+[node name="ItemsTab" type="Button" parent="Center/Panel/VBox/Tabs"]
+custom_minimum_size = Vector2(140, 36)
+layout_mode = 2
+text = "化肥与道具"
+
+[node name="DogTab" type="Button" parent="Center/Panel/VBox/Tabs"]
+custom_minimum_size = Vector2(140, 36)
+layout_mode = 2
+text = "看门狗驿站"
+
+[node name="FilterBar" type="HBoxContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="Scroll" type="ScrollContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Grid" type="GridContainer" parent="Center/Panel/VBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 12
+columns = 2
+
+[node name="PadBottom" type="Control" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2

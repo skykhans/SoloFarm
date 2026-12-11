@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+
+  <!-- Wild weeds around plot corners -->
+  <g transform="translate(36, 110)">
+    <path d="M0 10 Q-10 -6 -16 -4 Q-6 2 0 12 Q-2 -10 4 -14 Q4 0 4 12 Q12 -4 18 -2 Q10 6 6 12 Z" fill="#55AA30" stroke="#225711" stroke-width="2"/>
+  </g>
+  <g transform="translate(122, 108)">
+    <path d="M0 10 Q-12 -4 -18 -2 Q-8 4 -2 12 Q0 -12 6 -14 Q6 0 4 12 Q12 -6 17 -4 Q9 6 6 12 Z" fill="#64BC3B" stroke="#225711" stroke-width="2"/>
+  </g>
+
+</svg>

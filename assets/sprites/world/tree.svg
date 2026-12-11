@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="220" viewBox="0 0 180 220">
+
+  <ellipse cx="90" cy="198" rx="48" ry="14" fill="#59452D" opacity="0.28"/>
+  <path d="M74 198 C78 160 80 134 68 112 L106 112 C98 134 98 160 104 198 Z" fill="#6E4123" stroke="#422616" stroke-width="3"/>
+  <circle cx="54" cy="100" r="36" fill="#3E8A57" stroke="#422616" stroke-width="2.8"/>
+  <circle cx="126" cy="98" r="36" fill="#2F7246" stroke="#422616" stroke-width="2.8"/>
+  <circle cx="90" cy="66" r="46" fill="#52A66C" stroke="#422616" stroke-width="2.8"/>
+  <circle cx="72" cy="54" r="14" fill="#82D196" opacity="0.45"/>
+  <!-- Peach blossoms & tiny red lantern -->
+  <circle cx="60" cy="88" r="6" fill="#F99AA8" stroke="#8C2838" stroke-width="1.4"/>
+  <circle cx="114" cy="84" r="6.5" fill="#F99AA8" stroke="#8C2838" stroke-width="1.4"/>
+  <circle cx="92" cy="48" r="6" fill="#FFB3BE" stroke="#8C2838" stroke-width="1.4"/>
+  <circle cx="78" cy="70" r="5" fill="#FFD1DA" stroke="#8C2838" stroke-width="1.2"/>
+
+</svg>

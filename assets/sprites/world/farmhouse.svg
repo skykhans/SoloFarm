@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="240" viewBox="0 0 280 240">
+  <defs>
+
+    <linearGradient id="gcRoof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#489B62"/>
+      <stop offset="65%" stop-color="#2D6E45"/>
+      <stop offset="100%" stop-color="#1E4D2F"/>
+    </linearGradient>
+    <linearGradient id="gcWall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAF1DC"/>
+      <stop offset="100%" stop-color="#E6D2AE"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Diorama stone base shadow -->
+  <ellipse cx="140" cy="214" rx="116" ry="20" fill="#59452D" opacity="0.28"/>
+  <!-- Stone foundation platform -->
+  <path d="M40 202 L240 202 L248 214 L32 214 Z" fill="#B8AC96" stroke="#422616" stroke-width="2.8" stroke-linejoin="round"/>
+  <!-- Walls & red lacquer pillars -->
+  <rect x="54" y="108" width="172" height="94" rx="4" fill="url(#gcWall)" stroke="#422616" stroke-width="3.2"/>
+  <rect x="52" y="108" width="14" height="94" fill="#9E2B1E" stroke="#422616" stroke-width="2.6"/>
+  <rect x="214" y="108" width="14" height="94" fill="#9E2B1E" stroke="#422616" stroke-width="2.6"/>
+  <rect x="108" y="114" width="10" height="88" fill="#7C4422" stroke="#422616" stroke-width="2.2"/>
+  <rect x="162" y="114" width="10" height="88" fill="#7C4422" stroke="#422616" stroke-width="2.2"/>
+  <!-- Moon window & lattice windows -->
+  <circle cx="84" cy="156" r="16" fill="#4B301B" stroke="#E9B949" stroke-width="2.8"/>
+  <circle cx="84" cy="156" r="12" fill="#8CC5AE"/>
+  <line x1="84" y1="144" x2="84" y2="168" stroke="#422616" stroke-width="2"/>
+  <line x1="72" y1="156" x2="96" y2="156" stroke="#422616" stroke-width="2"/>
+  <circle cx="196" cy="156" r="16" fill="#4B301B" stroke="#E9B949" stroke-width="2.8"/>
+  <circle cx="196" cy="156" r="12" fill="#8CC5AE"/>
+  <line x1="196" y1="144" x2="196" y2="168" stroke="#422616" stroke-width="2"/>
+  <line x1="184" y1="156" x2="208" y2="156" stroke="#422616" stroke-width="2"/>
+  <!-- Double wooden doors with brass knockers -->
+  <rect x="118" y="138" width="44" height="64" fill="#A64228" stroke="#422616" stroke-width="2.8"/>
+  <line x1="140" y1="138" x2="140" y2="202" stroke="#422616" stroke-width="2.4"/>
+  <circle cx="133" cy="170" r="4" fill="#E9B949" stroke="#422616" stroke-width="1.4"/>
+  <circle cx="147" cy="170" r="4" fill="#E9B949" stroke="#422616" stroke-width="1.4"/>
+  <!-- Plaque above door -->
+  <rect x="116" y="114" width="48" height="18" rx="4" fill="#4B2814" stroke="#E9B949" stroke-width="2.4"/>
+  <circle cx="140" cy="123" r="4" fill="#E9B949"/>
+  <!-- Sweeping Chinese upturned jade-tiled roof (飞檐) -->
+  <path d="M16 112 Q60 100 140 32 Q220 100 264 112 Q242 122 224 116 L56 116 Q38 122 16 112 Z" fill="url(#gcRoof)" stroke="#422616" stroke-width="3.4" stroke-linejoin="round"/>
+  <!-- Roof tile ribs -->
+  <path d="M68 112 Q95 84 140 44 M98 112 Q118 82 140 44 M182 112 Q162 82 140 44 M212 112 Q185 84 140 44" fill="none" stroke="#183D25" stroke-width="2" opacity="0.65"/>
+  <!-- Golden roof ridge & upturned dragon finials -->
+  <path d="M112 42 Q140 30 168 42" fill="none" stroke="#E9B949" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="140" cy="30" r="7" fill="#E9B949" stroke="#422616" stroke-width="2"/>
+  <circle cx="24" cy="108" r="5" fill="#E9B949" stroke="#422616" stroke-width="1.8"/>
+  <circle cx="256" cy="108" r="5" fill="#E9B949" stroke="#422616" stroke-width="1.8"/>
+  <!-- Hanging red lanterns -->
+  <g transform="translate(56, 130)">
+    <line x1="0" y1="-14" x2="0" y2="-6" stroke="#422616" stroke-width="2"/>
+    <ellipse cx="0" cy="2" rx="9" ry="11" fill="#D93B2B" stroke="#422616" stroke-width="2"/>
+    <rect x="-5" y="-10" width="10" height="3.5" fill="#E9B949" stroke="#422616" stroke-width="1.2"/>
+    <rect x="-5" y="11" width="10" height="3.5" fill="#E9B949" stroke="#422616" stroke-width="1.2"/>
+    <line x1="0" y1="14" x2="0" y2="21" stroke="#E9B949" stroke-width="2.5"/>
+  </g>
+  <g transform="translate(224, 130)">
+    <line x1="0" y1="-14" x2="0" y2="-6" stroke="#422616" stroke-width="2"/>
+    <ellipse cx="0" cy="2" rx="9" ry="11" fill="#D93B2B" stroke="#422616" stroke-width="2"/>
+    <rect x="-5" y="-10" width="10" height="3.5" fill="#E9B949" stroke="#422616" stroke-width="1.2"/>
+    <rect x="-5" y="11" width="10" height="3.5" fill="#E9B949" stroke="#422616" stroke-width="1.2"/>
+    <line x1="0" y1="14" x2="0" y2="21" stroke="#E9B949" stroke-width="2.5"/>
+  </g>
+
+</svg>

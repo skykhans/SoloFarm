@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <defs>
+
+    <radialGradient id="bluBerry" cx="0.35" cy="0.3" r="0.7">
+      <stop offset="0%" stop-color="#88A8FF"/>
+      <stop offset="55%" stop-color="#3C5AD9"/>
+      <stop offset="100%" stop-color="#1E2C8A"/>
+    </radialGradient>
+  </defs>
+
+  <ellipse cx="80" cy="123" rx="38" ry="12" fill="#2B1607" opacity="0.4"/>
+  <!-- Lush blueberry shrub -->
+  <circle cx="54" cy="84" r="22" fill="#3BAE3A" stroke="#1A5C22" stroke-width="2.4"/>
+  <circle cx="106" cy="84" r="22" fill="#359E34" stroke="#1A5C22" stroke-width="2.4"/>
+  <circle cx="80" cy="68" r="26" fill="#52C848" stroke="#1A5C22" stroke-width="2.4"/>
+  <!-- Clusters of blueberries -->
+  <circle cx="58" cy="78" r="9.5" fill="url(#bluBerry)" stroke="#141F66" stroke-width="2"/>
+  <circle cx="72" cy="88" r="10" fill="url(#bluBerry)" stroke="#141F66" stroke-width="2"/>
+  <circle cx="88" cy="70" r="9.5" fill="url(#bluBerry)" stroke="#141F66" stroke-width="2"/>
+  <circle cx="102" cy="84" r="10" fill="url(#bluBerry)" stroke="#141F66" stroke-width="2"/>
+  <circle cx="84" cy="96" r="10.5" fill="url(#bluBerry)" stroke="#141F66" stroke-width="2"/>
+  <circle cx="70" cy="64" r="8.5" fill="url(#bluBerry)" stroke="#141F66" stroke-width="2"/>
+  <circle cx="69" cy="84" r="2.2" fill="#DDE6FF" opacity="0.85"/>
+  <circle cx="81" cy="92" r="2.4" fill="#DDE6FF" opacity="0.85"/>
+  <circle cx="99" cy="80" r="2.2" fill="#DDE6FF" opacity="0.85"/>
+
+</svg>
