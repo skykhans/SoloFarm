@@ -53,6 +53,37 @@ const FRAME_BOUNDS := {
 	SKILL_SHEET_PATH: Rect2i(9, 22, 182, 184),
 	GRAB_SHEET_PATH: Rect2i(8, 57, 184, 151),
 }
+# Match the character's proportions to idle while keeping the height of the pose.
+const MOTION_SCALE := {
+	&"run": 1.03,
+	&"sprint": 1.08,
+	&"jump": 1.05,
+	&"double_jump": 1.05,
+	&"land": 1.05,
+	&"slide": 1.07,
+	&"roll": 1.07,
+	&"dodge": 1.10,
+	&"climb": 1.14,
+	&"swim": 1.12,
+	&"fall": 1.15,
+	&"flash": 1.08,
+}
+const GRAB_SCALE := [0.93, 0.96, 0.96, 0.96, 0.96, 0.96, 0.96, 0.93, 0.90, 0.95, 0.98]
+const GRAB_ROWS := [0, 1, 0, 2]
+# Collar points relative to the center of each original 200 by 240 frame.
+const GRAB_COLLARS := [
+	[Vector2(28, -38), Vector2(26, -36), Vector2(25, -38)], # Zhuge Liang
+	[Vector2(24, -37), Vector2(21, -37), Vector2(20, -41)], # Liu Bei
+	[Vector2(21, -45), Vector2(17, -42), Vector2(15, -43)], # Guan Yu
+	[Vector2(21, -39), Vector2(19, -40), Vector2(16, -38)], # Zhang Fei
+	[Vector2(21, -40), Vector2(19, -41), Vector2(22, -42)], # Zhao Yun
+	[Vector2(20, -37), Vector2(20, -31), Vector2(19, -34)], # Ma Chao
+	[Vector2(25, -36), Vector2(25, -34), Vector2(20, -42)], # Huang Zhong
+	[Vector2(23, -40), Vector2(23, -34), Vector2(19, -42)], # Cao Cao
+	[Vector2(5, -39), Vector2(4, -38), Vector2(5, -40)], # Xun Yu
+	[Vector2(2, -38), Vector2(4, -38), Vector2(6, -40)], # Guo Jia
+	[Vector2(13, -34), Vector2(14, -32), Vector2(12, -38)], # Sun Ce
+]
 
 static var _guest_indices: Dictionary = {}
 static var _cmd_indices: Dictionary = {}
@@ -194,7 +225,21 @@ static func _add_strip(frames: SpriteFrames, name: StringName, sheet: Texture2D,
 static func add_grab_animation(id: String, frames: SpriteFrames) -> void:
 	if not frames.has_animation(&"grabbed"):
 		var sheet := load(GRAB_SHEET_PATH) as Texture2D
-		_add_strip(frames, &"grabbed", sheet, _guest_col(id), [0, 1, 0, 2], 10.0)
+		_add_strip(frames, &"grabbed", sheet, _guest_col(id), GRAB_ROWS, 10.0)
+
+
+static func motion_scale(id: String, action: StringName) -> float:
+	if action == &"grabbed":
+		return GRAB_SCALE[_guest_col(id)]
+	if action == &"cast" and id == DEFAULT_ID:
+		return 1.10
+	if id == "xun_yu":
+		return 1.0
+	return MOTION_SCALE.get(action, 1.0)
+
+
+static func grab_collar(id: String, frame: int) -> Vector2:
+	return GRAB_COLLARS[_guest_col(id)][GRAB_ROWS[frame]]
 
 
 static func _tile(sheet: Texture2D, column: int, row: int, cell: Vector2i) -> AtlasTexture:

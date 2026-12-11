@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/farm/farm_world.gd" id="1_world"]
 [ext_resource type="Script" path="res://scripts/farm/farm_backdrop.gd" id="2_backdrop"]
@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/farm/farm_guest.gd" id="8_guest"]
 
 [ext_resource type="Texture2D" path="res://assets/sprites/ui/guochao/dog.webp" id="9_dog"]
+[ext_resource type="Texture2D" path="res://assets/sprites/anim/guest_grab_hand.webp" id="10_grab_hand"]
 
 [node name="FarmWorld" type="Node2D"]
 script = ExtResource("1_world")
@@ -81,7 +82,13 @@ color = Color(0.22, 0.14, 0.06, 0.32)
 polygon = PackedVector2Array(-29, 0, -19, -6, 19, -6, 29, 0, 19, 6, -19, 6)
 
 [node name="Anim" type="AnimatedSprite2D" parent="Guest"]
-scale = Vector2(0.66, 0.66)
+
+[node name="GrabHand" type="Sprite2D" parent="Guest/Anim"]
+visible = false
+scale = Vector2(0.72, 0.72)
+texture = ExtResource("10_grab_hand")
+centered = false
+offset = Vector2(-26, -98)
 
 [node name="Hint" type="Control" parent="Guest"]
 offset_left = -55.0
@@ -93,9 +100,9 @@ mouse_filter = 1
 [node name="GrabSpeech" type="Label" parent="Guest"]
 visible = false
 offset_left = -104.0
-offset_top = -126.0
+offset_top = -153.0
 offset_right = 104.0
-offset_bottom = -101.0
+offset_bottom = -128.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.94, 0.78, 1)
 theme_override_colors/font_outline_color = Color(0.23, 0.16, 0.1, 0.95)

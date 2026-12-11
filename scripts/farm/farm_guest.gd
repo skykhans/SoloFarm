@@ -20,6 +20,8 @@ const SECOND_JUMP_SPEED_THRESHOLD := 55.0
 const WALK_SPEED := 135.0
 const RUN_SPEED := 223.0
 const CAST_RECHARGE := 12.0
+const SPRITE_SCALE := 0.66
+const FEET_OFFSET := Vector2(0, 84)
 const RANDOM_ACTIONS: Array[StringName] = [
 	&"walk", &"run", &"sprint", &"jump", &"double_jump", &"slide", &"roll", &"dodge", &"flash",
 ]
@@ -52,6 +54,7 @@ var _last_visual_height: float = -1.0
 var _last_swim_shadow: int = -1
 
 @onready var _sprite: AnimatedSprite2D = $Anim
+@onready var _grab_hand: Sprite2D = $Anim/GrabHand
 @onready var _shadow: Polygon2D = $Shadow
 @onready var _hint: Control = $Hint
 @onready var _grab_speech: Label = $GrabSpeech
@@ -201,6 +204,9 @@ func grab() -> bool:
 	_grab_speech.show()
 	FarmGuestArt.add_grab_animation(_id, _sprite.sprite_frames)
 	_play(&"grabbed", true)
+	_grab_hand.scale.x = -absf(_grab_hand.scale.x) if _facing_right else absf(_grab_hand.scale.x)
+	_update_grab_hand()
+	_grab_hand.show()
 	return true
 
 
@@ -209,6 +215,7 @@ func drag_to(target: Vector2) -> void:
 
 
 func release_grab() -> void:
+	_grab_hand.hide()
 	_grab_speech.hide()
 	_sprite.rotation = 0.0
 	_jumps = 2
@@ -221,10 +228,17 @@ func _update_grab(delta: float) -> void:
 	_height = move_toward(_height, 34.0, 240.0 * delta)
 	_sprite.rotation = sin(_grab_time * 16.0) * 0.085
 	if _grab_speech.visible:
-		_grab_speech.position.y = -126.0 - _height - minf(_grab_time * 14.0, 22.0)
+		_grab_speech.position.y = -153.0 - _height - minf(_grab_time * 14.0, 22.0)
 		_grab_speech.modulate.a = 1.0 - smoothstep(0.9, 1.5, _grab_time)
 		if _grab_time >= 1.5:
 			_grab_speech.hide()
+
+
+func _update_grab_hand() -> void:
+	var collar := FarmGuestArt.grab_collar(_id, _sprite.frame)
+	if _facing_right:
+		collar.x = -collar.x
+	_grab_hand.position = collar + _sprite.offset
 
 
 func _update_pose() -> void:
@@ -282,6 +296,10 @@ func _play(action: StringName, restart: bool = false) -> void:
 		if restart:
 			_sprite.stop()
 		_motion = action
+		var motion_scale := FarmGuestArt.motion_scale(_id, action)
+		_sprite.scale = Vector2.ONE * SPRITE_SCALE * motion_scale
+		# Scale around the feet so changing clips does not move the ground contact.
+		_sprite.offset = FEET_OFFSET * (1.0 / motion_scale - 1.0)
 		_sprite.play(action)
 
 
@@ -401,7 +419,9 @@ func _spawn_effect(effect: StringName, at: Vector2, size: float) -> void:
 
 
 func _on_frame_changed() -> void:
-	if _motion == &"pickup" and _sprite.frame == 1:
+	if _motion == &"grabbed":
+		_update_grab_hand()
+	elif _motion == &"pickup" and _sprite.frame == 1:
 		pickup_contact.emit()
 	elif _motion == &"cast" and _sprite.frame == (4 if _id == FarmGuestArt.DEFAULT_ID else 2):
 		_release_skill()
