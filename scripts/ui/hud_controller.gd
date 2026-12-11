@@ -23,6 +23,9 @@ var _farm_title: String = ""
 var _last_hud_sig: String = ""
 var _last_tray_sig: String = ""
 var _last_tasks_hi: int = -1
+var _last_guest_styled: String = ""
+var _guest_palette_built: bool = false
+var _cmd_palette_built: bool = false
 
 @onready var guest_button: Button = $TopBar/Margin/HBox/GuestButton
 @onready var commands_button: Button = $TopBar/Margin/HBox/CommandsButton
@@ -178,22 +181,10 @@ func _wire_signals() -> void:
 	pop_close_btn.pressed.connect(func(): plot_popover.visible = false)
 
 
-func _build_guest_palettes() -> void:
-	guest_button.pressed.connect(func():
-		var opening := not guest_palette.visible
-		close_guest_palettes()
-		if opening:
-			for button in $GuestPalette/Grid.get_children():
-				UITheme.style_button(button, UITheme.COL_GREEN if button.name == FarmManager.guest_id else UITheme.COL_WOOD_MID)
-			guest_palette.show()
-	)
-	commands_button.pressed.connect(func():
-		var opening := not commands_palette.visible
-		close_guest_palettes()
-		if opening:
-			commands_palette.show()
-	)
-
+func _ensure_guest_palette() -> void:
+	if _guest_palette_built:
+		return
+	_guest_palette_built = true
 	for id in FarmGuestArt.GUESTS:
 		var button := _palette_button(id, FarmGuestArt.caption(id), Vector2(79, 79))
 		button.icon = FarmGuestArt.avatar(id)
@@ -203,6 +194,12 @@ func _build_guest_palettes() -> void:
 			_show_toast("已选择 " + FarmGuestArt.caption(id), "info")
 		)
 		$GuestPalette/Grid.add_child(button)
+
+
+func _ensure_commands_palette() -> void:
+	if _cmd_palette_built:
+		return
+	_cmd_palette_built = true
 	for action in FarmGuestArt.COMMANDS:
 		var button := _palette_button(action, FarmGuestArt.COMMANDS[action], Vector2(71, 61))
 		button.pressed.connect(func():
@@ -211,6 +208,27 @@ func _build_guest_palettes() -> void:
 		)
 		button.icon = FarmGuestArt.command_icon(action)
 		$CommandsPalette/Grid.add_child(button)
+
+
+func _build_guest_palettes() -> void:
+	guest_button.pressed.connect(func():
+		var opening := not guest_palette.visible
+		close_guest_palettes()
+		if opening:
+			_ensure_guest_palette()
+			if _last_guest_styled != FarmManager.guest_id:
+				_last_guest_styled = FarmManager.guest_id
+				for button in $GuestPalette/Grid.get_children():
+					UITheme.style_button(button, UITheme.COL_GREEN if button.name == FarmManager.guest_id else UITheme.COL_WOOD_MID)
+			guest_palette.show()
+	)
+	commands_button.pressed.connect(func():
+		var opening := not commands_palette.visible
+		close_guest_palettes()
+		if opening:
+			_ensure_commands_palette()
+			commands_palette.show()
+	)
 
 	for overlay in [guest_palette, commands_palette, shop_dialog, warehouse_dialog, friends_dialog, info_dialog]:
 		overlay.visibility_changed.connect(_sync_guest_controls)

@@ -16,6 +16,13 @@ const STEP_X: float = 86.0
 const STEP_Y: float = 41.0
 const FARM_PLOT_SCENE: PackedScene = preload("res://scenes/farm/farm_plot.tscn")
 const POPUP_POOL_SIZE: int = 12
+const GUEST_HOLD_SECONDS := 0.24
+const GUEST_TAP_RADIUS := 10.0
+const GUEST_SHORTCUTS := {
+	KEY_SPACE: &"jump", KEY_E: &"cast", KEY_Q: &"flash", KEY_F: &"pickup",
+	KEY_R: &"sprint", KEY_C: &"crouch", KEY_X: &"slide", KEY_Z: &"roll",
+	KEY_V: &"dodge", KEY_G: &"fall",
+}
 
 var _plots: Array[FarmPlot] = []
 var _clouds: Array[Sprite2D] = []
@@ -40,6 +47,11 @@ var _popup_tweens: Array[Tween] = []
 var _popup_cursor: int = 0
 
 var _pickup_plot := -1
+var _guest_hold_elapsed := -1.0
+var _guest_press_at := Vector2.ZERO
+var _guest_pointer := Vector2.ZERO
+var _guest_drag_offset := Vector2.ZERO
+var _guest_lifted := false
 
 @onready var plots_root: Node2D = $PlotsRoot
 @onready var butterflies_root: Node2D = $Butterflies
@@ -83,6 +95,12 @@ func _on_viewport_resized() -> void:
 
 
 func _process(delta: float) -> void:
+	if _guest_hold_elapsed >= 0.0 and not _guest_lifted:
+		_guest_hold_elapsed += delta
+		if _guest_hold_elapsed >= GUEST_HOLD_SECONDS and guest.grab():
+			_guest_lifted = true
+			guest.drag_to(_guest_pointer + _guest_drag_offset)
+
 	_ambient_time += delta
 	if _track_dog_countdown:
 		_prop_refresh_timer += delta
@@ -152,14 +170,9 @@ func _setup_dog_frames() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if guest.controls_blocked or not event.is_pressed() or event.is_echo():
 		return
-	var shortcuts := {
-		KEY_SPACE: &"jump", KEY_E: &"cast", KEY_Q: &"flash", KEY_F: &"pickup",
-		KEY_R: &"sprint", KEY_C: &"crouch", KEY_X: &"slide", KEY_Z: &"roll",
-		KEY_V: &"dodge", KEY_G: &"fall",
-	}
 	var key := (event as InputEventKey).physical_keycode
-	if shortcuts.has(key):
-		send_guest_command(shortcuts[key])
+	if GUEST_SHORTCUTS.has(key):
+		send_guest_command(GUEST_SHORTCUTS[key])
 		get_viewport().set_input_as_handled()
 
 
@@ -297,9 +310,45 @@ func _refresh_dog_anim() -> void:
 		dog_anim.play(target_anim)
 
 
+func _input(event: InputEvent) -> void:
+	if _guest_hold_elapsed < 0.0:
+		return
+	if event is InputEventMouseMotion:
+		_guest_pointer = _pointer_in_world((event as InputEventMouseMotion).position)
+		if _guest_lifted:
+			guest.drag_to(_guest_pointer + _guest_drag_offset)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
+			var release_at := _pointer_in_world(button.position)
+			var tapped := _guest_hold_elapsed < GUEST_HOLD_SECONDS \
+				and release_at.distance_squared_to(_guest_press_at) <= GUEST_TAP_RADIUS * GUEST_TAP_RADIUS
+			_finish_guest_press(tapped)
+			get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _guest_hold_elapsed >= 0.0:
+		_finish_guest_press(false)
+
+
+func _finish_guest_press(tapped: bool) -> void:
+	if _guest_lifted:
+		guest.release_grab()
+	elif tapped:
+		guest.queue_random_action()
+	_guest_hold_elapsed = -1.0
+	_guest_lifted = false
+
+
+func _pointer_in_world(viewport_position: Vector2) -> Vector2:
+	return get_global_transform_with_canvas().affine_inverse() * viewport_position
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		var mouse_pos: Vector2 = get_local_mouse_position()
+		var mouse_pos := _pointer_in_world((event as InputEventMouseMotion).position)
 		var hit_idx: int = _pick_plot_at(mouse_pos)
 		_set_hovered_index(hit_idx)
 		if _dragging_left and hit_idx >= 0 and not _drag_visited.has(hit_idx):
@@ -310,11 +359,18 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		var mouse_pos: Vector2 = get_local_mouse_position()
+		var mouse_pos := _pointer_in_world(mb.position)
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				if guest.contains_point(mouse_pos):
-					send_guest_command(&"cast")
+					_guest_hold_elapsed = 0.0
+					_guest_press_at = mouse_pos
+					_guest_pointer = mouse_pos
+					_guest_drag_offset = guest.position - mouse_pos
+					_dragging_left = false
+					_drag_visited.clear()
+					_set_hovered_index(-1)
+					get_viewport().set_input_as_handled()
 					return
 				var hit_idx: int = _pick_plot_at(mouse_pos)
 				if hit_idx >= 0:
@@ -378,6 +434,7 @@ func _on_plot_updated(owner_id: String, idx: int) -> void:
 
 
 func _on_farm_switched(_owner_id: String) -> void:
+	_finish_guest_press(false)
 	_pickup_plot = -1
 	refresh_all_plots()
 	_refresh_world_props()

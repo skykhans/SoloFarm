@@ -80,21 +80,10 @@ static func _on_vfx_finished(anim: AnimatedSprite2D) -> void:
 	anim.process_mode = Node.PROCESS_MODE_DISABLED
 
 
-static func spawn_oneshot_vfx(parent: Node2D, vfx_name: String, pos: Vector2,
-		scale_vec: Vector2 = Vector2.ONE, z: int = 35) -> void:
-	var spec: Dictionary = VFX_SPECS.get(vfx_name, {})
-	if spec.is_empty():
+static func spawn_pooled_frames(parent: Node, sf: SpriteFrames, pos: Vector2,
+		scale_vec: Vector2 = Vector2.ONE, flip_h: bool = false, z: int = 35, anim_name: StringName = &"default") -> void:
+	if parent == null or sf == null:
 		return
-
-	var sf: SpriteFrames = build_sprite_frames(
-		String(spec["path"]),
-		int(spec["frames"]),
-		spec["size"] as Vector2i,
-		float(spec["fps"]),
-		false,
-		"default"
-	)
-
 	var pid: int = parent.get_instance_id()
 	if not _vfx_pools.has(pid):
 		_vfx_pools[pid] = {"nodes": [], "cursor": 0}
@@ -123,6 +112,8 @@ static func spawn_oneshot_vfx(parent: Node2D, vfx_name: String, pos: Vector2,
 			anim = nodes[cur] as AnimatedSprite2D
 			if not is_instance_valid(anim):
 				anim = AnimatedSprite2D.new()
+				anim.visible = false
+				anim.process_mode = Node.PROCESS_MODE_DISABLED
 				anim.animation_finished.connect(func() -> void: _on_vfx_finished(anim))
 				parent.add_child(anim)
 				nodes[cur] = anim
@@ -130,8 +121,26 @@ static func spawn_oneshot_vfx(parent: Node2D, vfx_name: String, pos: Vector2,
 	anim.sprite_frames = sf
 	anim.position = pos
 	anim.scale = scale_vec
+	anim.flip_h = flip_h
 	anim.z_index = z
 	anim.visible = true
 	anim.process_mode = Node.PROCESS_MODE_INHERIT
 	anim.frame = 0
-	anim.play("default")
+	anim.play(anim_name)
+
+
+static func spawn_oneshot_vfx(parent: Node2D, vfx_name: String, pos: Vector2,
+		scale_vec: Vector2 = Vector2.ONE, z: int = 35) -> void:
+	var spec: Dictionary = VFX_SPECS.get(vfx_name, {})
+	if spec.is_empty():
+		return
+
+	var sf: SpriteFrames = build_sprite_frames(
+		String(spec["path"]),
+		int(spec["frames"]),
+		spec["size"] as Vector2i,
+		float(spec["fps"]),
+		false,
+		"default"
+	)
+	spawn_pooled_frames(parent, sf, pos, scale_vec, false, z, &"default")

@@ -36,21 +36,50 @@ const COMMANDS := {
 }
 const FRAME_SIZE := Vector2i(200, 240)
 const ZHUGE_SHEET := preload("res://assets/sprites/anim/zhuge_skill_sheet.png")
-const GUEST_SHEET := preload("res://assets/sprites/anim/three_kingdoms_guests.webp")
-const SKILL_SHEET := preload("res://assets/sprites/anim/three_kingdoms_skills.webp")
-const EFFECT_SHEET := preload("res://assets/sprites/anim/three_kingdoms_effects.webp")
 const MOTION_SHEET := preload("res://assets/sprites/anim/three_kingdoms_motion.webp")
 const ACTION_SHEET := preload("res://assets/sprites/anim/three_kingdoms_actions.webp")
 const IDLE_SHEET := preload("res://assets/sprites/anim/three_kingdoms_idle.webp")
-const MOTION_EFFECTS := preload("res://assets/sprites/anim/guest_motion_effects.webp")
-const COMMAND_ICONS := preload("res://assets/sprites/ui/guochao/guest_commands.webp")
-const FLASH_SHEET := preload("res://assets/sprites/anim/guest_flash.webp")
+const GRAB_SHEET_PATH := "res://assets/sprites/anim/three_kingdoms_grabbed.webp"
+const GUEST_SHEET_PATH := "res://assets/sprites/anim/three_kingdoms_guests.webp"
+const SKILL_SHEET_PATH := "res://assets/sprites/anim/three_kingdoms_skills.webp"
+const EFFECT_SHEET_PATH := "res://assets/sprites/anim/three_kingdoms_effects.webp"
+const MOTION_EFFECTS_PATH := "res://assets/sprites/anim/guest_motion_effects.webp"
+const COMMAND_ICONS_PATH := "res://assets/sprites/ui/guochao/guest_commands.webp"
+const FLASH_SHEET_PATH := "res://assets/sprites/anim/guest_flash.webp"
 const EFFECT_ROWS := {&"dust": 0, &"wind": 1, &"splash": 2, &"impact": 3}
+const FRAME_BOUNDS := {
+	"res://assets/sprites/anim/three_kingdoms_actions.webp": Rect2i(6, 49, 188, 157),
+	"res://assets/sprites/anim/three_kingdoms_motion.webp": Rect2i(11, 33, 177, 173),
+	SKILL_SHEET_PATH: Rect2i(9, 22, 182, 184),
+	GRAB_SHEET_PATH: Rect2i(8, 57, 184, 151),
+}
 
+static var _guest_indices: Dictionary = {}
+static var _cmd_indices: Dictionary = {}
 static var _animations: Dictionary = {}
 static var _portraits: Dictionary = {}
 static var _effects: Dictionary = {}
 static var _avatars: Dictionary = {}
+static var _skill_effects: Dictionary = {}
+static var _cmd_icons: Dictionary = {}
+static var _tile_cache: Dictionary = {}
+static var _xun_yu_tex: AtlasTexture = null
+
+
+static func _guest_col(id: String) -> int:
+	if _guest_indices.is_empty():
+		var keys := GUESTS.keys()
+		for i in range(keys.size()):
+			_guest_indices[keys[i]] = i
+	return int(_guest_indices.get(id, 0))
+
+
+static func _cmd_idx(action: StringName) -> int:
+	if _cmd_indices.is_empty():
+		var keys := COMMANDS.keys()
+		for i in range(keys.size()):
+			_cmd_indices[keys[i]] = i
+	return int(_cmd_indices.get(action, 0))
 
 
 static func caption(id: String) -> String:
@@ -59,14 +88,14 @@ static func caption(id: String) -> String:
 
 static func portrait(id: String) -> AtlasTexture:
 	if not _portraits.has(id):
-		var column := GUESTS.keys().find(id)
-		_portraits[id] = _tile(ZHUGE_SHEET, 0, 0, FRAME_SIZE) if column == 0 else _tile(GUEST_SHEET, column - 1, 0, FRAME_SIZE)
+		var column := _guest_col(id)
+		_portraits[id] = _tile(ZHUGE_SHEET, 0, 0, FRAME_SIZE) if column == 0 else _tile(SpriteSheetHelper.load_sheet_texture(GUEST_SHEET_PATH), column - 1, 0, FRAME_SIZE)
 	return _portraits[id] as AtlasTexture
 
 
 static func avatar(id: String) -> AtlasTexture:
 	if not _avatars.has(id):
-		var column := GUESTS.keys().find(id)
+		var column := _guest_col(id)
 		var frame := AtlasTexture.new()
 		frame.atlas = IDLE_SHEET
 		frame.region = Rect2(column * FRAME_SIZE.x + 36, 32, 135, 137)
@@ -76,16 +105,22 @@ static func avatar(id: String) -> AtlasTexture:
 
 
 static func command_icon(action: StringName) -> AtlasTexture:
-	var index := COMMANDS.keys().find(action)
-	return _tile(COMMAND_ICONS, index % 4, index / 4, Vector2i(96, 96))
+	if not _cmd_icons.has(action):
+		var index := _cmd_idx(action)
+		_cmd_icons[action] = _tile(SpriteSheetHelper.load_sheet_texture(COMMAND_ICONS_PATH), index % 4, index / 4, Vector2i(96, 96))
+	return _cmd_icons[action] as AtlasTexture
 
 
 static func skill_effect(id: String) -> AtlasTexture:
-	return _tile(EFFECT_SHEET, GUESTS.keys().find(id), 0, Vector2i(160, 120))
+	if not _skill_effects.has(id):
+		_skill_effects[id] = _tile(SpriteSheetHelper.load_sheet_texture(EFFECT_SHEET_PATH), _guest_col(id), 0, Vector2i(160, 120))
+	return _skill_effects[id] as AtlasTexture
 
 
 static func xun_yu_formation() -> AtlasTexture:
-	return _tile(EFFECT_SHEET, GUESTS.size(), 0, Vector2i(160, 120))
+	if _xun_yu_tex == null:
+		_xun_yu_tex = _tile(SpriteSheetHelper.load_sheet_texture(EFFECT_SHEET_PATH), GUESTS.size(), 0, Vector2i(160, 120))
+	return _xun_yu_tex
 
 
 static func motion_effect(name: StringName) -> SpriteFrames:
@@ -94,7 +129,7 @@ static func motion_effect(name: StringName) -> SpriteFrames:
 		frames.set_animation_loop(&"default", false)
 		frames.set_animation_speed(&"default", 20.0 if name == &"flash" else 12.0)
 		var is_flash := name == &"flash"
-		var sheet: Texture2D = FLASH_SHEET if is_flash else MOTION_EFFECTS
+		var sheet: Texture2D = SpriteSheetHelper.load_sheet_texture(FLASH_SHEET_PATH if is_flash else MOTION_EFFECTS_PATH)
 		var cell := Vector2i(160, 160) if is_flash else Vector2i(160, 120)
 		for col in range(8 if is_flash else 4):
 			frames.add_frame(&"default", _tile(sheet, col, 0 if is_flash else int(EFFECT_ROWS[name]), cell))
@@ -106,7 +141,7 @@ static func animations(id: String) -> SpriteFrames:
 	if _animations.has(id):
 		return _animations[id] as SpriteFrames
 
-	var column := GUESTS.keys().find(id)
+	var column := _guest_col(id)
 	var frames := SpriteFrames.new()
 	frames.remove_animation(&"default")
 	_add_strip(frames, &"idle", IDLE_SHEET, column, [0, 1], 1.0)
@@ -136,11 +171,12 @@ static func animations(id: String) -> SpriteFrames:
 		for i in range(times.size()):
 			frames.add_frame(&"cast", _tile(ZHUGE_SHEET, i, 0, FRAME_SIZE), times[i])
 	else:
+		var skill_sheet := SpriteSheetHelper.load_sheet_texture(SKILL_SHEET_PATH)
 		frames.add_frame(&"cast", portrait(id), 0.32)
-		frames.add_frame(&"cast", _tile(SKILL_SHEET, column - 1, 0, FRAME_SIZE), 0.90)
-		frames.add_frame(&"cast", _tile(SKILL_SHEET, column - 1, 1, FRAME_SIZE), 0.67)
-		frames.add_frame(&"cast", _tile(SKILL_SHEET, column - 1, 2, FRAME_SIZE), 0.92)
-		frames.add_frame(&"cast", _tile(SKILL_SHEET, column - 1, 3, FRAME_SIZE), 0.84)
+		frames.add_frame(&"cast", _tile(skill_sheet, column - 1, 0, FRAME_SIZE), 0.90)
+		frames.add_frame(&"cast", _tile(skill_sheet, column - 1, 1, FRAME_SIZE), 0.67)
+		frames.add_frame(&"cast", _tile(skill_sheet, column - 1, 2, FRAME_SIZE), 0.92)
+		frames.add_frame(&"cast", _tile(skill_sheet, column - 1, 3, FRAME_SIZE), 0.84)
 		frames.add_frame(&"cast", portrait(id), CAST_DURATION - 3.65)
 	_animations[id] = frames
 	return frames
@@ -155,9 +191,24 @@ static func _add_strip(frames: SpriteFrames, name: StringName, sheet: Texture2D,
 		frames.add_frame(name, _tile(sheet, column, int(row), FRAME_SIZE))
 
 
+static func add_grab_animation(id: String, frames: SpriteFrames) -> void:
+	if not frames.has_animation(&"grabbed"):
+		var sheet := load(GRAB_SHEET_PATH) as Texture2D
+		_add_strip(frames, &"grabbed", sheet, _guest_col(id), [0, 1, 0, 2], 10.0)
+
+
 static func _tile(sheet: Texture2D, column: int, row: int, cell: Vector2i) -> AtlasTexture:
+	var key := "%d|%d|%d|%d|%d" % [sheet.get_instance_id(), column, row, cell.x, cell.y]
+	if _tile_cache.has(key):
+		return _tile_cache[key] as AtlasTexture
 	var frame := AtlasTexture.new()
 	frame.atlas = sheet
+	if FRAME_BOUNDS.has(sheet.resource_path):
+		var bounds: Rect2i = FRAME_BOUNDS[sheet.resource_path]
+		# Restore the original canvas so every pose keeps the same anchor.
+		frame.margin = Rect2(bounds.position, cell - bounds.size)
+		cell = bounds.size
 	frame.region = Rect2(Vector2i(column, row) * cell, cell)
 	frame.filter_clip = true
+	_tile_cache[key] = frame
 	return frame

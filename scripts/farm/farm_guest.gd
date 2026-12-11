@@ -20,6 +20,11 @@ const SECOND_JUMP_SPEED_THRESHOLD := 55.0
 const WALK_SPEED := 135.0
 const RUN_SPEED := 223.0
 const CAST_RECHARGE := 12.0
+const RANDOM_ACTIONS: Array[StringName] = [
+	&"walk", &"run", &"sprint", &"jump", &"double_jump", &"slide", &"roll", &"dodge", &"flash",
+]
+const STEP_MOTIONS := [&"walk", &"run", &"sprint", &"climb", &"swim"]
+const LOCKED_MOTIONS := [&"cast", &"pickup", &"grabbed"]
 
 var controls_blocked := false
 
@@ -38,22 +43,37 @@ var _vertical_speed := 0.0
 var _jumps := 0
 var _combo := false
 var _air_flash := 0.0
+var _last_random_action := -1
+var _random_action_pending := false
+var _grab_time := 0.0
 var _route: Array[Vector2] = []
 var _route_animation: StringName = &"idle"
+var _last_visual_height: float = -1.0
+var _last_swim_shadow: int = -1
 
 @onready var _sprite: AnimatedSprite2D = $Anim
 @onready var _shadow: Polygon2D = $Shadow
 @onready var _hint: Control = $Hint
+@onready var _grab_speech: Label = $GrabSpeech
 
 
 func _ready() -> void:
 	_sprite.animation_finished.connect(_finish_animation)
 	_sprite.frame_changed.connect(_on_frame_changed)
+	_grab_speech.add_theme_font_override("font", UITheme.get_ui_font())
 	_sync_costume()
 
 
 func _process(delta: float) -> void:
-	_cast_recharge = maxf(0.0, _cast_recharge - delta)
+	if _cast_recharge > 0.0:
+		_cast_recharge = maxf(0.0, _cast_recharge - delta)
+	if _motion == &"grabbed":
+		_update_grab(delta)
+		_update_pose()
+		return
+
+	if _random_action_pending and _jumps == 0 and _remaining <= 0.0 and _route.is_empty() and not _command_locked():
+		_play_random_action()
 	var direction := _keyboard_direction()
 	if _jumps > 0:
 		_update_air(delta, direction)
@@ -75,25 +95,20 @@ func _process(delta: float) -> void:
 			if not walking_crouched:
 				_play(&"run" if running else &"walk")
 
-	_sprite.position.y = -55.0 - _height
-	_shadow.scale = Vector2.ONE * (1.0 - minf(_height / 170.0, 0.42))
-	_shadow.modulate.a = 0.0 if _motion == &"swim" else 1.0 - minf(_height / 180.0, 0.6)
-	_hint.position.y = _sprite.position.y - 42.0
-	if _motion in [&"walk", &"run", &"sprint", &"climb", &"swim"]:
+	_update_pose()
+	if _motion in STEP_MOTIONS:
 		_step_effect(delta)
 
 
 func command(action: StringName, target: Vector2 = Vector2.INF) -> bool:
-	if _motion == &"cast" or _motion == &"pickup":
+	if _command_locked():
 		return false
 	if _jumps > 0 and not action in [&"jump", &"double_jump", &"fall", &"flash"]:
 		return false
 	if not _route.is_empty() and _motion in [&"climb", &"swim"]:
 		return false
 	_route.clear()
-	if _motion == &"roll" and _roll_tween.is_valid():
-		_roll_tween.kill()
-		_sprite.rotation = 0.0
+	_stop_roll()
 	_remaining = 0.0
 	var direction := _keyboard_direction()
 	if direction != Vector2.ZERO:
@@ -159,6 +174,82 @@ func command(action: StringName, target: Vector2 = Vector2.INF) -> bool:
 	return true
 
 
+func queue_random_action() -> void:
+	_random_action_pending = true
+
+
+func _play_random_action() -> void:
+	_random_action_pending = false
+	var choice := randi_range(0, RANDOM_ACTIONS.size() - (1 if _last_random_action < 0 else 2))
+	if _last_random_action >= 0 and choice >= _last_random_action:
+		choice += 1
+	_last_random_action = choice
+	command(RANDOM_ACTIONS[choice])
+
+
+func grab() -> bool:
+	if _command_locked():
+		return false
+	_stop_roll()
+	_route.clear()
+	_remaining = 0.0
+	_combo = false
+	_air_flash = 0.0
+	_random_action_pending = false
+	_grab_time = 0.0
+	_grab_speech.modulate.a = 1.0
+	_grab_speech.show()
+	FarmGuestArt.add_grab_animation(_id, _sprite.sprite_frames)
+	_play(&"grabbed", true)
+	return true
+
+
+func drag_to(target: Vector2) -> void:
+	position = target.clamp(FIELD.position, FIELD.end)
+
+
+func release_grab() -> void:
+	_grab_speech.hide()
+	_sprite.rotation = 0.0
+	_jumps = 2
+	_vertical_speed = 0.0
+	_play(&"fall", true)
+
+
+func _update_grab(delta: float) -> void:
+	_grab_time += delta
+	_height = move_toward(_height, 34.0, 240.0 * delta)
+	_sprite.rotation = sin(_grab_time * 16.0) * 0.085
+	if _grab_speech.visible:
+		_grab_speech.position.y = -126.0 - _height - minf(_grab_time * 14.0, 22.0)
+		_grab_speech.modulate.a = 1.0 - smoothstep(0.9, 1.5, _grab_time)
+		if _grab_time >= 1.5:
+			_grab_speech.hide()
+
+
+func _update_pose() -> void:
+	var swim_flag: int = 1 if _motion == &"swim" else 0
+	if not is_equal_approx(_height, _last_visual_height):
+		_last_visual_height = _height
+		_sprite.position.y = -55.0 - _height
+		_shadow.scale = Vector2.ONE * (1.0 - minf(_height / 170.0, 0.42))
+		_hint.position.y = _sprite.position.y - 42.0
+		_last_swim_shadow = -1
+	if swim_flag != _last_swim_shadow:
+		_last_swim_shadow = swim_flag
+		_shadow.modulate.a = 0.0 if swim_flag == 1 else 1.0 - minf(_height / 180.0, 0.6)
+
+
+func _command_locked() -> bool:
+	return _motion in LOCKED_MOTIONS
+
+
+func _stop_roll() -> void:
+	if _motion == &"roll" and _roll_tween.is_valid():
+		_roll_tween.kill()
+		_sprite.rotation = 0.0
+
+
 func contains_point(point: Vector2) -> bool:
 	return Rect2(position + Vector2(-34, -110 - _height), Vector2(68, 110)).has_point(point)
 
@@ -201,7 +292,7 @@ func _sync_costume() -> void:
 	_id = FarmManager.guest_id
 	_sprite.sprite_frames = FarmGuestArt.animations(_id)
 	_play(motion, true)
-	_hint.tooltip_text = FarmGuestArt.caption(_id) + "\nWASD / 方向键移动 · E 施放技能"
+	_hint.tooltip_text = FarmGuestArt.caption(_id) + "\n轻点随机动作 · 长按提起 · E 施放技能"
 
 
 func _update_command(delta: float) -> void:
@@ -304,15 +395,9 @@ func _step_effect(delta: float) -> void:
 
 
 func _spawn_effect(effect: StringName, at: Vector2, size: float) -> void:
-	var sprite := AnimatedSprite2D.new()
-	sprite.sprite_frames = FarmGuestArt.motion_effect(effect)
-	sprite.position = at
-	sprite.scale = Vector2.ONE * size
-	sprite.flip_h = _facing_right
-	sprite.z_index = z_index + 1
-	get_parent().add_child(sprite)
-	sprite.animation_finished.connect(sprite.queue_free)
-	sprite.play()
+	SpriteSheetHelper.spawn_pooled_frames(
+		get_parent(), FarmGuestArt.motion_effect(effect), at, Vector2.ONE * size, _facing_right, z_index + 1, &"default"
+	)
 
 
 func _on_frame_changed() -> void:
